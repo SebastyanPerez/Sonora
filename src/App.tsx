@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useAuth } from './contexts/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { MusicPlayer } from './components/MusicPlayer';
 import { HomeView } from './components/HomeView';
@@ -13,10 +14,20 @@ import { MusicProvider } from './store/musicStore';
 
 import { UserMenu } from './components/auth/UserMenu';
 import { OnboardingModal } from './components/auth/OnboardingModal';
+import { ProfileView } from './components/ProfileView';
+import { PreferencesView } from './components/PreferencesView';
 
 export default function App() {
+  const { user } = useAuth();
   const [currentView, setCurrentView] = useState('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Redirect to home if logged out while on protected view
+  useEffect(() => {
+    if (!user && (currentView === 'profile' || currentView === 'preferences' || currentView === 'library')) {
+      setCurrentView('home');
+    }
+  }, [user, currentView]);
 
   // ... rest of state ...
 
@@ -33,6 +44,10 @@ export default function App() {
       return <SearchView />;
     } else if (currentView === 'library') {
       return <LibraryView />;
+    } else if (currentView === 'profile') {
+      return <ProfileView />;
+    } else if (currentView === 'preferences') {
+      return <PreferencesView />;
     } else if (currentView.startsWith('playlist:')) {
       const playlistName = currentView.replace('playlist:', '');
       return <PlaylistView playlistName={playlistName} />;
@@ -67,7 +82,7 @@ export default function App() {
         </Sheet>
 
         <div className="absolute top-4 right-4 z-50">
-          <UserMenu />
+          <UserMenu onNavigate={handleNavigate} />
         </div>
 
         <main className="flex-1 overflow-y-auto pb-28 md:pb-24">

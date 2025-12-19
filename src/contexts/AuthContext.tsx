@@ -74,8 +74,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const signOut = async () => {
-        await supabase.auth.signOut();
-        setPreferences(null);
+        try {
+            await supabase.auth.signOut();
+        } catch (error) {
+            console.error('Error signing out:', error);
+        } finally {
+            // Manually clear state to ensure UI updates immediately
+            setPreferences(null);
+            setSession(null);
+            setUser(null);
+        }
     };
 
     const updatePreferences = async (genres: string[]) => {
