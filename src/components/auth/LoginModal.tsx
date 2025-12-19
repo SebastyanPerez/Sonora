@@ -91,30 +91,38 @@ export function LoginModal({ children }: { children?: React.ReactNode }) {
                 </DialogTrigger>
             )}
             <DialogContent
-                overlayClassName="bg-black/95 backdrop-blur-md"
-                className="w-[calc(100%-2rem)] sm:max-w-[550px] bg-[#0A0A0A] border-primary/60 text-white shadow-[0_0_150px_-30px_rgba(147,51,234,0.7)] p-0 overflow-hidden rounded-[2.5rem] animate-in fade-in zoom-in-95 duration-300"
+                overlayClassName="bg-black/90 backdrop-blur-3xl"
+                style={{
+                    position: 'fixed',
+                    left: '50%',
+                    top: '50%',
+                    transform: 'translate(-50%, -50%)',
+                }}
+                className="w-[calc(100%-2.5rem)] sm:max-w-[500px] bg-[#050505]/40 border-white/10 text-white shadow-[0_0_100px_rgba(139,92,246,0.3)] p-0 overflow-hidden rounded-[3rem] animate-in fade-in zoom-in-95 duration-500 backdrop-blur-3xl"
             >
-                <div className="absolute inset-0 bg-gradient-to-br from-purple-600/10 via-transparent to-pink-600/10 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-br from-purple-600/5 via-fuchsia-500/5 to-pink-500/5 pointer-events-none" />
+                <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-fuchsia-500/20 to-transparent blur-[100px] rounded-full -translate-y-1/2 translate-x-1/2 pointer-events-none animate-pulse" />
+                <div className="absolute bottom-0 left-0 w-96 h-96 bg-gradient-to-tr from-purple-500/20 to-transparent blur-[100px] rounded-full translate-y-1/2 -translate-x-1/2 pointer-events-none animate-pulse" />
 
-                <div className="p-10">
-                    <DialogHeader className="mb-10 space-y-3">
-                        <DialogTitle className="text-center text-4xl font-black tracking-tighter">
-                            <span className="bg-gradient-to-r from-purple-400 to-fuchsia-500 text-transparent bg-clip-text">
+                <div className="p-10 relative">
+                    <DialogHeader className="mb-12 space-y-4">
+                        <DialogTitle className="text-center text-5xl sm:text-6xl font-black tracking-tightest">
+                            <span className="bg-gradient-to-b from-white via-white/90 to-white/40 text-transparent bg-clip-text drop-shadow-[0_10px_20px_rgba(255,255,255,0.2)]">
                                 MusicaApp
                             </span>
                         </DialogTitle>
-                        <DialogDescription className="text-center text-lg text-gray-400 font-medium px-6">
-                            Tu música, tus reglas. Inicia sesión para continuar.
+                        <DialogDescription className="text-center text-sm sm:text-base text-gray-400 font-medium tracking-wide uppercase px-4 opacity-70">
+                            The music experience you deserve.
                         </DialogDescription>
                     </DialogHeader>
 
                     <Tabs value={activeTab} onValueChange={(v: string) => setActiveTab(v as 'login' | 'register')} className="w-full">
-                        <TabsList className="grid w-full grid-cols-2 bg-white/10 border border-white/10 p-2 h-20 mb-12 rounded-3xl">
-                            <TabsTrigger value="login" className="rounded-xl data-[state=active]:bg-gradient-to-r data-[state=active]:from-purple-600 data-[state=active]:to-fuchsia-600 data-[state=active]:shadow-lg">
-                                Entrar
+                        <TabsList className="grid w-full grid-cols-2 bg-white/5 border border-white/5 p-1.5 h-16 mb-12 rounded-2xl">
+                            <TabsTrigger value="login" className="rounded-xl text-sm font-bold tracking-wider uppercase data-[state=active]:bg-white data-[state=active]:text-black transition-all duration-300">
+                                Login
                             </TabsTrigger>
-                            <TabsTrigger value="register" className="rounded-xl data-[state=active]:bg-gradient-to-r data-[state=active]:from-fuchsia-600 data-[state=active]:to-pink-600 data-[state=active]:shadow-lg">
-                                Nuevo
+                            <TabsTrigger value="register" className="rounded-xl text-sm font-bold tracking-wider uppercase data-[state=active]:bg-white data-[state=active]:text-black transition-all duration-300">
+                                Join
                             </TabsTrigger>
                         </TabsList>
 
@@ -124,16 +132,19 @@ export function LoginModal({ children }: { children?: React.ReactNode }) {
                                     <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1 transition-colors group-focus-within:text-purple-400">
                                         Correo Electrónico
                                     </label>
-                                    <div className="relative">
-                                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 transition-colors group-focus-within:text-purple-400" />
+                                    <div className="relative group/input">
+                                        <div className="absolute left-4 top-1/2 -translate-y-1/2 flex items-center justify-center w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500/20 to-fuchsia-500/20 border border-purple-500/30 shadow-lg shadow-purple-500/20 group-focus-within/input:from-purple-500/30 group-focus-within/input:to-fuchsia-500/30 group-focus-within/input:border-purple-400/50 group-focus-within/input:shadow-purple-400/40 transition-all duration-300 z-10 pointer-events-none">
+                                            <Mail className="h-5 w-5 text-purple-300 group-focus-within/input:text-purple-200 transition-colors" />
+                                        </div>
                                         <Input
                                             type="email"
-                                            placeholder="nombre@ejemplo.com"
+                                            placeholder="EMAIL ADDRESS"
                                             value={email}
                                             onChange={(e) => setEmail(e.target.value)}
-                                            className="h-14 pl-12 bg-white/5 border-white/10 focus:border-purple-500/50 focus:ring-purple-500/20 rounded-xl transition-all"
+                                            className="h-14 pl-20 bg-white/[0.03] border border-white/10 focus:border-purple-500/50 focus:ring-0 focus:shadow-[0_0_20px_rgba(168,85,247,0.15)] rounded-xl transition-all duration-300 placeholder:text-gray-600 text-sm font-medium tracking-[0.1em] shadow-inner"
                                             required
                                         />
+                                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-px bg-white/20 group-focus-within/input:w-full transition-all duration-500" />
                                     </div>
                                 </div>
 
@@ -141,23 +152,26 @@ export function LoginModal({ children }: { children?: React.ReactNode }) {
                                     <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1 transition-colors group-focus-within:text-purple-400">
                                         Contraseña
                                     </label>
-                                    <div className="relative">
-                                        <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 transition-colors group-focus-within:text-purple-400" />
+                                    <div className="relative group/input">
+                                        <div className="absolute left-4 top-1/2 -translate-y-1/2 flex items-center justify-center w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500/20 to-fuchsia-500/20 border border-purple-500/30 shadow-lg shadow-purple-500/20 group-focus-within/input:from-purple-500/30 group-focus-within/input:to-fuchsia-500/30 group-focus-within/input:border-purple-400/50 group-focus-within/input:shadow-purple-400/40 transition-all duration-300 z-10 pointer-events-none">
+                                            <Lock className="h-5 w-5 text-purple-300 group-focus-within/input:text-purple-200 transition-colors" />
+                                        </div>
                                         <Input
                                             type={showPassword ? "text" : "password"}
-                                            placeholder="••••••••"
+                                            placeholder="PASSWORD"
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
-                                            className="h-14 pl-12 pr-12 bg-white/5 border-white/10 focus:border-purple-500/50 focus:ring-purple-500/20 rounded-xl transition-all"
+                                            className="h-14 pl-20 pr-12 bg-white/[0.03] border border-white/10 focus:border-purple-500/50 focus:ring-0 focus:shadow-[0_0_20px_rgba(168,85,247,0.15)] rounded-xl transition-all duration-300 placeholder:text-gray-600 text-sm font-medium tracking-[0.1em] shadow-inner"
                                             required
                                         />
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-purple-400/60 hover:text-purple-300 hover:bg-purple-500/10 rounded-lg transition-all duration-200 p-2 z-20"
                                         >
                                             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                         </button>
+                                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-px bg-white/20 group-focus-within/input:w-full transition-all duration-500" />
                                     </div>
                                 </div>
                             </div>
@@ -171,21 +185,16 @@ export function LoginModal({ children }: { children?: React.ReactNode }) {
 
                             <Button
                                 type="submit"
-                                className={cn(
-                                    "w-full h-16 text-xl font-bold rounded-2xl transition-all duration-300 shadow-lg",
-                                    activeTab === 'login'
-                                        ? "bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 shadow-purple-900/20"
-                                        : "bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-500 hover:to-pink-500 shadow-pink-900/20"
-                                )}
+                                className="w-full h-16 text-sm font-black tracking-[0.2em] uppercase rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-purple-600 bg-size-200 bg-pos-0 hover:bg-pos-100 text-white shadow-[0_10px_40px_rgba(168,85,247,0.4)] hover:shadow-[0_15px_50px_rgba(168,85,247,0.6)] transition-all duration-500 active:scale-[0.98] border border-purple-400/30"
                                 disabled={loading}
                             >
                                 {loading ? (
                                     <>
-                                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                                        Procesando...
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        PROCESSING
                                     </>
                                 ) : (
-                                    activeTab === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta'
+                                    activeTab === 'login' ? 'Proceed' : 'Create Account'
                                 )}
                             </Button>
 

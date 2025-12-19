@@ -1,7 +1,10 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
 @custom-variant dark (&:is(.dark *));
 
 :root {
   --font-size: 16px;
+  --font-family: 'Inter', system-ui, -apple-system, sans-serif;
   --background: #000000;
   --foreground: #ffffff;
   --card: #1a1a1a;
@@ -126,6 +129,26 @@
 
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-family);
+  }
+}
+
+@layer utilities {
+  .backdrop-blur-3xl {
+    -webkit-backdrop-filter: blur(64px);
+    backdrop-filter: blur(64px);
+  }
+
+  .bg-size-200 {
+    background-size: 200%;
+  }
+
+  .bg-pos-0 {
+    background-position: 0%;
+  }
+
+  .bg-pos-100 {
+    background-position: 100%;
   }
 }
 
