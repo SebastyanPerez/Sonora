@@ -9,11 +9,19 @@ import { Menu } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from './components/ui/sheet';
 
+import { MusicProvider } from './store/musicStore';
+
+import { UserMenu } from './components/auth/UserMenu';
+import { OnboardingModal } from './components/auth/OnboardingModal';
+
 export default function App() {
   const [currentView, setCurrentView] = useState('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // ... rest of state ...
+
   const handleNavigate = (view: string) => {
+    // ...
     setCurrentView(view);
     setMobileMenuOpen(false);
   };
@@ -33,33 +41,41 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
-      <div className="hidden md:block">
-        <Sidebar currentView={currentView} onNavigate={handleNavigate} />
-      </div>
+    <MusicProvider>
+      <div className="flex h-screen bg-background text-foreground">
+        <OnboardingModal />
 
-      {/* Mobile Menu Button */}
-      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetTrigger asChild>
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            className="fixed top-4 left-4 z-50 md:hidden bg-card/80 backdrop-blur"
-          >
-            <Menu className="w-6 h-6" />
-          </Button>
-        </SheetTrigger>
-        <SheetContent side="left" className="p-0 w-64 bg-black border-primary/20">
+        {/* Desktop Sidebar */}
+        <div className="hidden md:block">
           <Sidebar currentView={currentView} onNavigate={handleNavigate} />
-        </SheetContent>
-      </Sheet>
-      
-      <main className="flex-1 overflow-y-auto pb-28 md:pb-24">
-        {renderView()}
-      </main>
+        </div>
 
-      <MusicPlayer />
-    </div>
+        {/* Mobile Menu Button */}
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="fixed top-4 left-4 z-50 md:hidden bg-card/80 backdrop-blur"
+            >
+              <Menu className="w-6 h-6" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="p-0 w-64 bg-black border-primary/20">
+            <Sidebar currentView={currentView} onNavigate={handleNavigate} />
+          </SheetContent>
+        </Sheet>
+
+        <div className="absolute top-4 right-4 z-50">
+          <UserMenu />
+        </div>
+
+        <main className="flex-1 overflow-y-auto pb-28 md:pb-24">
+          {renderView()}
+        </main>
+
+        <MusicPlayer />
+      </div>
+    </MusicProvider>
   );
 }
