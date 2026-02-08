@@ -17,8 +17,10 @@ import { OnboardingModal } from './components/auth/OnboardingModal';
 import { ProfileView } from './components/ProfileView';
 import { PreferencesView } from './components/PreferencesView';
 
+import { RealityBreach } from './components/effects/RealityBreach';
+
 export default function App() {
-  const { user } = useAuth();
+  const { user, isBreaching, triggerBreach } = useAuth();
   const [currentView, setCurrentView] = useState('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -90,6 +92,8 @@ export default function App() {
         </main>
 
         <MusicPlayer />
+
+        {isBreaching && <RealityBreach onComplete={() => triggerBreach(false)} />}
       </div>
     </MusicProvider>
   );

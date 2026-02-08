@@ -17,6 +17,8 @@ interface AuthContextType {
     signUp: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
     updatePreferences: (genres: string[]) => Promise<void>;
+    isBreaching: boolean;
+    triggerBreach: (state: boolean) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -26,6 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [preferences, setPreferences] = useState<UserPreferences | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isBreaching, setIsBreaching] = useState(false);
 
     useEffect(() => {
         // 1. Get initial session
@@ -125,6 +128,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) throw error;
     };
 
+    const triggerBreach = (state: boolean) => {
+        setIsBreaching(state);
+    };
+
     return (
         <AuthContext.Provider value={{
             session,
@@ -134,7 +141,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             signIn,
             signUp,
             signOut,
-            updatePreferences
+            updatePreferences,
+            isBreaching,
+            triggerBreach
         }}>
             {children}
         </AuthContext.Provider>
