@@ -3,8 +3,13 @@ import { Label } from './ui/label';
 import { Switch } from './ui/switch';
 import { Settings, Moon, Bell, Volume2, Shield } from 'lucide-react';
 import { Button } from './ui/button';
+import { useLocalPreferences } from '../hooks/useLocalPreferences';
+import { useAuth } from '../contexts/AuthContext';
 
 export function PreferencesView() {
+    const { preferences, updatePreference, updateNotification } = useLocalPreferences();
+    const { signOut } = useAuth();
+
     return (
         <div className="p-8 max-w-4xl mx-auto space-y-8">
             <div className="flex items-center gap-4 mb-8">
@@ -34,12 +39,15 @@ export function PreferencesView() {
                     <CardContent className="space-y-6">
                         <div className="flex items-center justify-between">
                             <div className="space-y-0.5">
-                                <Label className="text-base text-white">Modo Oscuro</Label>
+                                <Label className="text-base text-white">Modo Claro</Label>
                                 <p className="text-sm text-muted-foreground">
-                                    Usar tema oscuro en la interfaz
+                                    Usar tema claro en la interfaz
                                 </p>
                             </div>
-                            <Switch checked={true} onCheckedChange={() => { }} />
+                            <Switch
+                                checked={preferences.lightMode}
+                                onCheckedChange={(v: boolean) => updatePreference('lightMode', v)}
+                            />
                         </div>
                         <div className="flex items-center justify-between">
                             <div className="space-y-0.5">
@@ -48,7 +56,10 @@ export function PreferencesView() {
                                     Desactivar animaciones complejas
                                 </p>
                             </div>
-                            <Switch checked={false} onCheckedChange={() => { }} />
+                            <Switch
+                                checked={preferences.reducedMotion}
+                                onCheckedChange={(v) => updatePreference('reducedMotion', v)}
+                            />
                         </div>
                     </CardContent>
                 </Card>
@@ -69,7 +80,10 @@ export function PreferencesView() {
                                     Notificarme sobre nueva música de artistas que sigo
                                 </p>
                             </div>
-                            <Switch checked={true} onCheckedChange={() => { }} />
+                            <Switch
+                                checked={preferences.notifications.newReleases}
+                                onCheckedChange={(v) => updateNotification('newReleases', v)}
+                            />
                         </div>
                         <div className="flex items-center justify-between">
                             <div className="space-y-0.5">
@@ -78,7 +92,10 @@ export function PreferencesView() {
                                     Recibir playlist personalizada cada semana
                                 </p>
                             </div>
-                            <Switch checked={true} onCheckedChange={() => { }} />
+                            <Switch
+                                checked={preferences.notifications.weeklyDigest}
+                                onCheckedChange={(v) => updateNotification('weeklyDigest', v)}
+                            />
                         </div>
                     </CardContent>
                 </Card>
@@ -99,7 +116,10 @@ export function PreferencesView() {
                                     Reproducir música en la mejor calidad disponible
                                 </p>
                             </div>
-                            <Switch checked={true} onCheckedChange={() => { }} />
+                            <Switch
+                                checked={preferences.highQualityAudio}
+                                onCheckedChange={(v) => updatePreference('highQualityAudio', v)}
+                            />
                         </div>
                     </CardContent>
                 </Card>
@@ -113,8 +133,16 @@ export function PreferencesView() {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <Button variant="destructive" className="w-full sm:w-auto">
-                            Eliminar Cuenta
+                        <Button
+                            variant="destructive"
+                            className="w-full sm:w-auto"
+                            onClick={() => {
+                                if (confirm('¿Estás seguro? Se cerrará tu sesión.')) {
+                                    signOut();
+                                }
+                            }}
+                        >
+                            Cerrar Sesión Globalmente
                         </Button>
                     </CardContent>
                 </Card>
