@@ -1,8 +1,8 @@
-# 🎵 MusicApp - Prowler Edition
+# 🕷️ MusicApp - Prowler Edition
 
-![Prowler Aesthetic](https://raw.githubusercontent.com/username/repo/main/public/banner.png) <!-- Reemplazar con banner real si existe -->
+![Reality Breach Banner](public/breach.gif)
 
-Este es un reproductor de música de última generación construido con un ecosistema moderno: **React**, **Supabase** y **Python**. Ofrece una experiencia premium inspirada en la estética "Prowler" de *Spider-Man: Into the Spider-Verse*.
+Este es un reproductor de música de última generación construido con un ecosistema moderno: **React**, **Supabase** y **Python**. Ofrece una experiencia premium inspirada en la estética "Prowler" de *Spider-Man: Into the Spider-Verse*. ⚡️
 
 ---
 
