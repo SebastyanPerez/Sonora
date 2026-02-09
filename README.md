@@ -1,96 +1,89 @@
-# MusicApp - Reproductor de Música Web
+# 🎵 MusicApp - Prowler Edition
 
-Este es un reproductor de música moderno construido con **React**, **Supabase** y **Python**. Ofrece una experiencia premium con un diseño oscuro, gestión de listas de reproducción, y recomendaciones personalizadas.
+![Prowler Aesthetic](https://raw.githubusercontent.com/username/repo/main/public/banner.png) <!-- Reemplazar con banner real si existe -->
 
-## ✨ Características Nuevas (v2.0)
-
-- 🕷️ **Prowler UI**: Nueva estética "Spider-Verse" con efectos glitch, neón púrpura/cian y glassmorphism.
-- 📱 **Mobile Tech Dock**: Navegación inferior optimizada para móviles, reemplazando el menú tradicional.
-- 🏗️ **Arquitectura Modular**: Backend refactorizado con **Blueprints** (`routes/`) y **Servicios** (`services/`) para mayor escalabilidad.
-- 🚀 **Performance**: Mejoras en la carga de vistas y transiciones animadas.
-
-## Características Principales
-
-- 🎵 **Reproducción de Música**: Control total de reproducción con visualizador.
-- 👤 **Perfiles de Usuario**: Gestión de cuenta y avatares personalizados.
-- ⚙️ **Preferencias**: Configuración de temas y notificaciones.
-- 🔍 **Búsqueda Inteligente**: Encuentra canciones por género o estado de ánimo.
-- 💾 **Biblioteca Personal**: Guarda tus canciones y playlists favoritas.
-- 🔐 **Autenticación Segura**: Sistema de login/registro powered by Supabase.
-
-## Tecnologías Utilizadas
-
-### Frontend
-- **React** (Vite)
-- **TypeScript**
-- **Tailwind CSS** (Estilos y diseño responsivo)
-- **Radix UI / Shadcn** (Componentes de interfaz accesibles)
-- **Lucide React** (Iconografía)
-
-### Backend
-- **Python** (Flask/FastAPI - Motor de recomendación)
-- **Supabase** (Base de datos y Autenticación)
-
-## Configuración del Proyecto
-
-### Requisitos Previos
-- Node.js (v18 o superior)
-- Python (v3.8 o superior)
-- Una cuenta en [Supabase](https://supabase.com/)
-
-### 1. Clonar el Repositorio
-```bash
-git clone <url-del-repositorio>
-cd musicapp
-```
-
-### 2. Configuración del Backend (Python)
-Entra a la carpeta del backend e instala las dependencias:
-
-```bash
-cd backend
-# (Opcional) Crear entorno virtual
-python -m venv venv
-# Windows
-.\venv\Scripts\activate
-# Linux/Mac
-source venv/bin/activate
-
-pip install -r requirements.txt
-```
-
-Corre el servidor de Python:
-```bash
-python app.py
-```
-
-### 3. Configuración del Frontend
-En la raíz del proyecto (carpeta `Musicappweb`), instala las dependencias de Node:
-
-```bash
-npm install
-```
-
-Crea un archivo `.env` en la raíz (si no existe) y agrega tus credenciales de Supabase:
-```env
-VITE_SUPABASE_URL=tu_url_de_supabase
-VITE_SUPABASE_ANON_KEY=tu_anon_key_de_supabase
-```
-
-### 4. Ejecutar la Aplicación
-Inicia el servidor de desarrollo:
-
-```bash
-npm run dev
-```
-La aplicación estará disponible en `http://localhost:5173`.
-
-## Uso
-
-1.  **Registro**: Crea una cuenta nueva desde la modal de inicio.
-2.  **Explorar**: Navega por la página de inicio para ver recomendaciones.
-3.  **Perfil**: Haz clic en tu avatar para ver tu perfil o cerrar sesión.
-4.  **Ajustes**: Configura tus preferencias desde el menú de usuario.
+Este es un reproductor de música de última generación construido con un ecosistema moderno: **React**, **Supabase** y **Python**. Ofrece una experiencia premium inspirada en la estética "Prowler" de *Spider-Man: Into the Spider-Verse*.
 
 ---
+
+## 🎨 UX/UI Design System
+
+El diseño de esta web no es solo estético, sino técnico. Hemos implementado un sistema visual de alto impacto que utiliza las siguientes herramientas y patrones:
+
+### 🛠️ Herramientas de Interfaz
+- **Tailwind CSS**: Base del sistema de diseño atómico, permitiendo estilos dinámicos y responsivos con una paleta de colores personalizada (púrpura eléctrico, negros profundos).
+- **Radix UI / Shadcn**: Componentes de alta accesibilidad (Modales, Tabs, Sliders) que garantizan que la experiencia sea fluida y funcional.
+- **Lucide React**: Iconografía minimalista y tech que complementa la interfaz.
+
+### 🕸️ Estética "Prowler" & Patterns
+- **Glassmorphism**: Paneles con efectos de desenfoque y transparencias que crean profundidad.
+- **Scanlines & Glitch**: Capas de líneas de escaneo (0.1/0.2 de opacidad) y animaciones de glitch para una sensación ciberpunk/tech.
+- **Glowing Auras**: Uso de degradados radiales y `blur` para simular fuentes de luz de neón que "escapan" de los bordes.
+
+---
+
+## 🔒 Login & Dashboard: Detalles Técnicos
+
+### 🔑 Identity Verification (Login)
+El portal de acceso es la primera impresión del usuario. Implementa:
+- **SVG Glitch Mask**: Una máscara personalizada del Prowler animada con `animate-glitch-intense`.
+- **Clipped Corners**: Botones y paneles con esquinas cortadas mediante CSS para un look agresivo y tech.
+- **Reality Breach**: Al iniciar sesión con éxito, se dispara una transición global basada en un video de Miguel O'Hara filtrado con **Luma Key** vía Canvas 2D (haciendo transparentes los negros en tiempo real).
+
+### 🚀 Neural Dashboard
+La interfaz principal (Home) actúa como un centro de mando:
+- **Prowler Micro-Animations**: Los cards de canciones (`TrackCard`) usan escalas sutiles y sombras púrpuras reactivas al hover.
+- **Background Auras**: El fondo no es estático; utiliza dos contenedores fijos con desenfoque de 120px-150px que crean una atmósfera inmersiva.
+- **Scrollbar-hide**: Limpieza visual absoluta ocultando las barras de scroll nativas para mantener la estética cinematográfica.
+
+---
+
+## ✨ Características v2.0
+
+> [!IMPORTANT]
+> **Prowler UI**: Nueva estética "Spider-Verse" con efectos glitch y neón.
+
+- 📱 **Mobile Tech Dock**: Navegación tipo "dock" inferior optimizada para pulgares.
+- 🏗️ **Arquitectura Modular**: Backend estructurado en capas de Servicios y Blueprints.
+- 🧠 **Neural Engine**: Recomendaciones basadas en preferencias y géneros favoritos.
+
+---
+
+## 🚀 Tecnologías
+
+| Capa | Tecnologías |
+| :--- | :--- |
+| **Frontend** | React (Vite), TypeScript, Tailwind, Radix |
+| **Backend** | Python (Flask/FastAPI), Motor de Recomendación |
+| **Data & Auth** | Supabase (PostgreSQL), JWT |
+
+---
+
+## 🛠️ Configuración Rápida
+
+<details>
+<summary><b>1. Clonar & Backend</b></summary>
+
+```bash
+git clone <url>
+cd musicapp/backend
+python -m venv venv
+# Activar y luego:
+pip install -r requirements.txt
+python app.py
+```
+</details>
+
+<details>
+<summary><b>2. Frontend</b></summary>
+
+```bash
+cd Musicappweb
+npm install
+npm run dev
+```
+</details>
+
+---
+
 Desarrollado con ❤️ para la Universidad.
