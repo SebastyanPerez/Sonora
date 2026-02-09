@@ -2,9 +2,16 @@
 
 Este es un reproductor de música moderno construido con **React**, **Supabase** y **Python**. Ofrece una experiencia premium con un diseño oscuro, gestión de listas de reproducción, y recomendaciones personalizadas.
 
+## ✨ Características Nuevas (v2.0)
+
+- 🕷️ **Prowler UI**: Nueva estética "Spider-Verse" con efectos glitch, neón púrpura/cian y glassmorphism.
+- 📱 **Mobile Tech Dock**: Navegación inferior optimizada para móviles, reemplazando el menú tradicional.
+- 🏗️ **Arquitectura Modular**: Backend refactorizado con **Blueprints** (`routes/`) y **Servicios** (`services/`) para mayor escalabilidad.
+- 🚀 **Performance**: Mejoras en la carga de vistas y transiciones animadas.
+
 ## Características Principales
 
-- 🎵 **Reproducción de Música**: Control total de reproducción.
+- 🎵 **Reproducción de Música**: Control total de reproducción con visualizador.
 - 👤 **Perfiles de Usuario**: Gestión de cuenta y avatares personalizados.
 - ⚙️ **Preferencias**: Configuración de temas y notificaciones.
 - 🔍 **Búsqueda Inteligente**: Encuentra canciones por género o estado de ánimo.
