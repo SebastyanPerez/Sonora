@@ -1,80 +1,132 @@
-import { useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
-interface Preferences {
-    lightMode: boolean;
-    reducedMotion: boolean;
-    notifications: {
-        newReleases: boolean;
-        weeklyDigest: boolean;
-    };
-    highQualityAudio: boolean;
+export interface UiPreferences {
+  lightMode: boolean;
+  reducedMotion: boolean;
+  notifications: {
+    newReleases: boolean;
+    weeklyDigest: boolean;
+  };
+  highQualityAudio: boolean;
 }
 
-const DEFAULT_PREFERENCES: Preferences = {
+const STORAGE_KEY = 'musicapp_ui_preferences';
+
+function getInitialPreferences(): UiPreferences {
+  const systemReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const defaults: UiPreferences = {
     lightMode: false,
-    reducedMotion: false,
+    reducedMotion: systemReducedMotion,
     notifications: {
-        newReleases: true,
-        weeklyDigest: true,
+      newReleases: true,
+      weeklyDigest: true,
     },
     highQualityAudio: true,
-};
+  };
+
+  if (typeof window === 'undefined') return defaults;
+
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (!saved) return defaults;
+    const parsed = JSON.parse(saved);
+    return {
+      ...defaults,
+      ...parsed,
+      notifications: {
+        ...defaults.notifications,
+        ...(parsed.notifications || {}),
+      },
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+interface UiPreferencesContextValue {
+  preferences: UiPreferences;
+  isEffectiveReducedMotion: boolean;
+  updatePreference: <K extends keyof UiPreferences>(key: K, value: UiPreferences[K]) => void;
+  updateNotification: (key: keyof UiPreferences['notifications'], value: boolean) => void;
+}
+
+const UiPreferencesContext = createContext<UiPreferencesContextValue | undefined>(undefined);
+
+export function UiPreferencesProvider({ children }: { children: React.ReactNode }) {
+  const [preferences, setPreferences] = useState<UiPreferences>(getInitialPreferences);
+  const [osReducedMotion, setOsReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setOsReducedMotion(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  const isEffectiveReducedMotion = preferences.reducedMotion || osReducedMotion;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    const root = document.documentElement;
+    if (preferences.lightMode) {
+      root.classList.remove('dark');
+      root.classList.add('light');
+    } else {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    }
+
+    root.setAttribute('data-reduced-motion', isEffectiveReducedMotion ? 'true' : 'false');
+  }, [preferences, isEffectiveReducedMotion]);
+
+  const updatePreference = <K extends keyof UiPreferences>(key: K, value: UiPreferences[K]) => {
+    setPreferences((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  };
+
+  const updateNotification = (key: keyof UiPreferences['notifications'], value: boolean) => {
+    setPreferences((prev) => ({
+      ...prev,
+      notifications: {
+        ...prev.notifications,
+        [key]: value,
+      },
+    }));
+  };
+
+  return (
+    <UiPreferencesContext.Provider
+      value={{
+        preferences,
+        isEffectiveReducedMotion,
+        updatePreference,
+        updateNotification,
+      }}
+    >
+      {children}
+    </UiPreferencesContext.Provider>
+  );
+}
 
 export function useLocalPreferences() {
-    const [preferences, setPreferences] = useState<Preferences>(() => {
-        if (typeof window === 'undefined') return DEFAULT_PREFERENCES;
-
-        try {
-            const saved = window.localStorage.getItem('musicapp_ui_preferences');
-            return saved ? JSON.parse(saved) : DEFAULT_PREFERENCES;
-        } catch (error) {
-            console.error('Error reading preferences:', error);
-            return DEFAULT_PREFERENCES;
-        }
-    });
-
-    useEffect(() => {
-        try {
-            window.localStorage.setItem('musicapp_ui_preferences', JSON.stringify(preferences));
-
-            // Apply Light Mode: Default app is dark.
-            // If lightMode is true -> Remove 'dark' class (if present) or add 'light' theme.
-            // Since we previously used 'dark' class for dark mode, we'll invert it:
-            // lightMode = true -> remove 'dark'
-            // lightMode = false -> add 'dark' (default state)
-
-            if (preferences.lightMode) {
-                document.documentElement.classList.remove('dark');
-                document.documentElement.classList.add('light'); // Optional, depending on CSS
-            } else {
-                document.documentElement.classList.add('dark');
-                document.documentElement.classList.remove('light');
-            }
-        } catch (error) {
-            console.error('Error saving preferences:', error);
-        }
-    }, [preferences]);
-
-    const updatePreference = (key: keyof Preferences, value: any) => {
-        setPreferences(prev => ({
-            ...prev,
-            [key]: value
-        }));
-    };
-
-    const updateNotification = (key: keyof Preferences['notifications'], value: boolean) => {
-        setPreferences(prev => ({
-            ...prev,
-            notifications: {
-                ...prev.notifications,
-                [key]: value
-            }
-        }));
-    };
-
-    return {
-        preferences,
-        updatePreference,
-        updateNotification
-    };
+  const ctx = useContext(UiPreferencesContext);
+  if (!ctx) {
+    throw new Error('useLocalPreferences must be used within UiPreferencesProvider');
+  }
+  return ctx;
 }
