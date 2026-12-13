@@ -1,14 +1,13 @@
-"use client";
-
-import { useTheme } from "next-themes@0.4.6";
+import * as React from "react";
 import { Toaster as Sonner, ToasterProps } from "sonner@2.0.3";
+import { useLocalPreferences } from "../../hooks/useLocalPreferences";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
+  const { preferences } = useLocalPreferences();
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={preferences.lightMode ? "light" : "dark"}
       className="toaster group"
       style={
         {

@@ -1,132 +1,95 @@
-import { useRef, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLocalPreferences } from '../../hooks/useLocalPreferences';
 
 interface RealityBreachProps {
-    onComplete: () => void;
+  onComplete: () => void;
 }
 
 export function RealityBreach({ onComplete }: RealityBreachProps) {
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { isEffectiveReducedMotion } = useLocalPreferences();
 
-    useEffect(() => {
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        if (!video || !canvas) return;
+  useEffect(() => {
+    // Respetar estrictamente prefers-reduced-motion y el switch de accesibilidad
+    if (isEffectiveReducedMotion) {
+      onComplete();
+      return;
+    }
 
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return;
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) {
+      onComplete();
+      return;
+    }
 
-        let animationFrameId: number;
-        let isVideoReady = false;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      onComplete();
+      return;
+    }
 
-        const renderFrame = () => {
-            // Debug logging (throttled)
-            if (Math.random() < 0.01) console.log("Rendering frame...", video.readyState, video.paused);
+    let animationFrameId: number;
 
-            if (video.ended) {
-                console.log("Video ended");
-                return;
-            }
+    const renderFrame = () => {
+      if (video.ended) return;
 
-            // Ensure video has data
-            if (video.readyState >= 2) {
-                isVideoReady = true;
+      if (video.readyState >= 2) {
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
 
-                // Set canvas size to match video 
-                if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-                    canvas.width = video.videoWidth;
-                    canvas.height = video.videoHeight;
-                    console.log(`Canvas resized to ${canvas.width}x${canvas.height}`);
-                }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = frame.data;
 
-                // Draw video frame
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i] < 40 && data[i + 1] < 40 && data[i + 2] < 40) {
+            data[i + 3] = 0;
+          }
+        }
+        ctx.putImageData(frame, 0, 0);
+      }
 
-                // Get image data
-                const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const data = frame.data;
-                const length = data.length;
-
-                // Luma Key: Loop through pixels and make black transparent
-                for (let i = 0; i < length; i += 4) {
-                    const r = data[i];
-                    const g = data[i + 1];
-                    const b = data[i + 2];
-
-                    // Aggressive Luma Key for deep blacks
-                    if (r < 40 && g < 40 && b < 40) {
-                        data[i + 3] = 0; // Transparent
-                    }
-                }
-
-                // Put processed data back
-                ctx.putImageData(frame, 0, 0);
-            }
-
-            animationFrameId = requestAnimationFrame(renderFrame);
-        };
-
-        // Start render loop immediately
-        renderFrame();
-
-        // Force play
-        const startVideo = async () => {
-            try {
-                await video.play();
-                console.log("Video playing successfully");
-                // Trigger global reality glitch
-                document.body.classList.add('glitch-mode');
-            } catch (err) {
-                console.error("Video play failed:", err);
-                // Fallback: If autoplay is blocked, we must show something or close
-                // For now, try to mute and play again or just fail gracefully
-                onComplete();
-            }
-        };
-
-        startVideo();
-
-        return () => {
-            document.body.classList.remove('glitch-mode');
-            cancelAnimationFrame(animationFrameId);
-        };
-    }, []);
-
-    // Also ensure we clean up if onComplete is called
-    const handleComplete = () => {
-        document.body.classList.remove('glitch-mode');
-        onComplete();
+      animationFrameId = requestAnimationFrame(renderFrame);
     };
 
-    return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden pointer-events-none">
-            {/* Darken backdrop - slightly less opaque to show app better */}
-            <div className="absolute inset-0 bg-black/60" />
+    renderFrame();
 
-            {/* Hidden Video Source - Must NOT be display:none for canvas to read it in some browsers */}
-            <video
-                ref={videoRef}
-                src="/miguel.mp4"
-                className="absolute opacity-0 pointer-events-none"
-                muted
-                playsInline
-                onEnded={handleComplete}
-                onError={(e) => {
-                    console.error("Video error:", e);
-                    // attempt to close if video fails
-                    handleComplete();
-                }}
-            />
+    video.play().catch(() => {
+      onComplete();
+    });
 
-            {/* Canvas Output for Transparecy Effect */}
-            <canvas
-                ref={canvasRef}
-                className="w-full h-full object-cover animate-in fade-in duration-300 scale-110 relative z-20 drop-shadow-[0_0_30px_rgba(217,70,239,0.5)]"
-            />
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, [isEffectiveReducedMotion, onComplete]);
 
-            {/* Overlay Effects */}
-            <div className="absolute inset-0 z-30 scanline opacity-20 pointer-events-none" />
-        </div>
-    );
+  if (isEffectiveReducedMotion) return null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden pointer-events-none animate-breach-enter"
+    >
+      <div className="absolute inset-0 bg-black/55" />
+
+      <video
+        ref={videoRef}
+        src="/miguel.mp4"
+        className="absolute opacity-0 pointer-events-none"
+        muted
+        playsInline
+        onEnded={onComplete}
+        onError={onComplete}
+      />
+
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full object-cover relative z-20"
+      />
+    </div>
+  );
 }
-
