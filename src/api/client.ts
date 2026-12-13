@@ -1,88 +1,187 @@
-const API_URL = 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+async function parseJsonSafe(response: Response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, init);
+  } catch {
+    throw new Error('No se pudo conectar con el servidor local (puerto 5000). Verifica que el backend en Python esté activo.');
+  }
+
+  const data = await parseJsonSafe(response);
+  if (!response.ok) {
+    const message = (data && (data.error || data.message)) || `Error del servidor (${response.status})`;
+    throw new Error(message);
+  }
+  return data as T;
+}
+
+export interface ApiUser {
+  id: string;
+  email: string;
+  created_at?: string | null;
+  user_metadata: {
+    full_name?: string;
+    name?: string;
+    avatar_url?: string;
+  };
+}
+
+export interface ApiPreferences {
+  user_id?: string;
+  favorite_genres: string[];
+  onboarding_completed: boolean;
+}
+
+export interface ApiUserStats {
+  liked_tracks: number;
+  playlists: number;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  user: ApiUser;
+  preferences: ApiPreferences;
+  stats: ApiUserStats;
+}
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    requestJson<AuthResponse>('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    }),
+
+  register: (email: string, password: string, fullName?: string) =>
+    requestJson<AuthResponse>('/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, full_name: fullName }),
+    }),
+
+  me: (token: string) =>
+    requestJson<AuthResponse>('/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
+  updateProfile: (token: string, payload: { full_name?: string; avatar_url?: string }) =>
+    requestJson<{ user: ApiUser }>('/auth/profile', {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    }),
+};
 
 export const musicApi = {
-    search: async (query: string) => {
-        const response = await fetch(`${API_URL}/search?q=${encodeURIComponent(query)}`);
-        return response.json();
-    },
+  search: async (query: string) => {
+    return requestJson<{ tracks?: { items?: any[] } }>(`/search?q=${encodeURIComponent(query)}`);
+  },
 
-    getPlaylists: async (token?: string) => {
-        const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
-        const response = await fetch(`${API_URL}/playlists`, { headers });
-        return response.json();
-    },
-
-    createPlaylist: async (name: string, description: string, userId: string, token?: string) => {
-        const headers: HeadersInit = { 'Content-Type': 'application/json' };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-
-        const response = await fetch(`${API_URL}/playlists`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ name, description, user_id: userId }),
-        });
-        return response.json();
-    },
-
-    // New endpoints
-    getPreferences: async (token: string) => {
-        const response = await fetch(`${API_URL}/user/preferences`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (response.status === 404) return null;
-        return response.json();
-    },
-
-    updatePreferences: async (token: string, data: any) => {
-        const response = await fetch(`${API_URL}/user/preferences`, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(data)
-        });
-        return response.json();
-    },
-
-    getLikedTracks: async (token: string) => {
-        const response = await fetch(`${API_URL}/tracks/like`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        return response.json();
-    },
-
-    likeTrack: async (token: string, track: any) => {
-        const response = await fetch(`${API_URL}/tracks/like`, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                spotify_id: track.id,
-                name: track.name,
-                artists: track.artists,
-                album: track.album,
-                preview_url: track.preview_url,
-                // Add played_at if mostly for history? No, played_at is auto-set by DB default for likes?
-                // Actually liked_songs usually has created_at. "Escuchados recientemente" logic might rely on played_at 
-                // if we update it on play. For pure "Like", DB default is fine.
-            })
-        });
-        return response.json();
-    },
-
-    unlikeTrack: async (token: string, trackId: string) => {
-        const response = await fetch(`${API_URL}/tracks/like?id=${trackId}`, {
-            method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        return response.json();
-    },
-
-    getRecommendations: async (genres: string[]) => {
-        const response = await fetch(`${API_URL}/recommendations?genres=${encodeURIComponent(genres.join(','))}`);
-        return response.json();
+  getPlaylists: async (token?: string): Promise<any[]> => {
+    try {
+      const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+      const data = await requestJson<any>('/playlists', { headers });
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
     }
+  },
+
+  createPlaylist: async (name: string, description: string, _userId?: string, token?: string) => {
+    const headers: HeadersInit = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    return requestJson<any>('/playlists', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name, description }),
+    });
+  },
+
+  deletePlaylist: async (playlistId: string, token: string) => {
+    return requestJson<{ deleted: string }>(`/playlists/${encodeURIComponent(playlistId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getPreferences: async (token: string): Promise<ApiPreferences | null> => {
+    try {
+      return await requestJson<ApiPreferences>('/user/preferences', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      return null;
+    }
+  },
+
+  updatePreferences: async (token: string, data: Partial<ApiPreferences>) => {
+    return requestJson<ApiPreferences>('/user/preferences', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(data),
+    });
+  },
+
+  getLikedTracks: async (token: string): Promise<any[]> => {
+    try {
+      const data = await requestJson<any>('/tracks/like', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  likeTrack: async (token: string, track: any) => {
+    return requestJson<any>('/tracks/like', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        spotify_id: track.id || track.spotify_id,
+        name: track.name,
+        artists: track.artists,
+        album: track.album,
+        image_url: track.album?.images?.[0]?.url || track.image_url,
+        preview_url: track.preview_url,
+        duration_ms: track.duration_ms,
+      }),
+    });
+  },
+
+  unlikeTrack: async (token: string, trackId: string) => {
+    return requestJson<{ deleted: string }>(`/tracks/like?id=${encodeURIComponent(trackId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getRecommendations: async (genres: string[]): Promise<{ tracks: any[] }> => {
+    try {
+      const query = genres.length > 0 ? `?genres=${encodeURIComponent(genres.join(','))}` : '';
+      const data = await requestJson<{ tracks?: any[] }>(`/recommendations${query}`);
+      return { tracks: Array.isArray(data?.tracks) ? data.tracks : [] };
+    } catch {
+      return { tracks: [] };
+    }
+  },
 };

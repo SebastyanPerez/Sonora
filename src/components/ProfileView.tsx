@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
@@ -9,7 +8,7 @@ import { Label } from './ui/label';
 import { User, Mail, Calendar, Music, Heart, Loader2, Save, X } from 'lucide-react';
 
 export function ProfileView() {
-    const { user } = useAuth();
+    const { user, updateUserProfile } = useAuth();
     const [isEditing, setIsEditing] = useState(false);
     const [loading, setLoading] = useState(false);
 
@@ -29,15 +28,10 @@ export function ProfileView() {
     const handleSave = async () => {
         setLoading(true);
         try {
-            const { error } = await supabase.auth.updateUser({
-                data: {
-                    full_name: displayName,
-                    avatar_url: avatarUrl
-                }
+            await updateUserProfile({
+                full_name: displayName,
+                avatar_url: avatarUrl
             });
-
-            if (error) throw error;
-            window.location.reload();
         } catch (error) {
             console.error('Error updating profile:', error);
             alert('Error al actualizar perfil');

@@ -1,159 +1,170 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Session, User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
-import { musicApi } from '../api/client';
+import {
+  ApiPreferences,
+  ApiUser,
+  ApiUserStats,
+  authApi,
+  musicApi,
+} from '../api/client';
 
-interface UserPreferences {
-    favorite_genres: string[];
-    onboarding_completed: boolean;
+const TOKEN_STORAGE_KEY = 'musicapp_access_token';
+
+export interface AppSession {
+  access_token: string;
 }
 
 interface AuthContextType {
-    user: User | null;
-    session: Session | null;
-    preferences: UserPreferences | null;
-    isLoading: boolean;
-    signIn: (email: string, password: string) => Promise<void>;
-    signUp: (email: string, password: string) => Promise<void>;
-    signOut: () => Promise<void>;
-    updatePreferences: (genres: string[]) => Promise<void>;
-    isBreaching: boolean;
-    triggerBreach: (state: boolean) => void;
+  user: ApiUser | null;
+  session: AppSession | null;
+  preferences: ApiPreferences | null;
+  stats: ApiUserStats;
+  isLoading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  updatePreferences: (genres: string[]) => Promise<void>;
+  updateUserProfile: (data: { full_name?: string; avatar_url?: string }) => Promise<void>;
+  refreshUserStats: () => Promise<void>;
+  isBreaching: boolean;
+  triggerBreach: (state: boolean) => void;
 }
+
+const DEFAULT_STATS: ApiUserStats = {
+  liked_tracks: 0,
+  playlists: 0,
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [session, setSession] = useState<Session | null>(null);
-    const [user, setUser] = useState<User | null>(null);
-    const [preferences, setPreferences] = useState<UserPreferences | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isBreaching, setIsBreaching] = useState(false);
+  const [session, setSession] = useState<AppSession | null>(null);
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [preferences, setPreferences] = useState<ApiPreferences | null>(null);
+  const [stats, setStats] = useState<ApiUserStats>(DEFAULT_STATS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isBreaching, setIsBreaching] = useState(false);
 
-    useEffect(() => {
-        // 1. Get initial session
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            setSession(session);
-            setUser(session?.user ?? null);
-            if (session?.user && session.access_token) {
-                fetchPreferences(session.access_token);
-            } else {
-                setIsLoading(false);
-            }
-        });
+  useEffect(() => {
+    const savedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!savedToken) {
+      setIsLoading(false);
+      return;
+    }
 
-        // 2. Listen for auth changes
-        const {
-            data: { subscription },
-        } = supabase.auth.onAuthStateChange((_event, session) => {
-            setSession(session);
-            setUser(session?.user ?? null);
-            if (session?.user && session.access_token) {
-                fetchPreferences(session.access_token);
-            } else {
-                setPreferences(null);
-                setIsLoading(false);
-            }
-        });
+    authApi
+      .me(savedToken)
+      .then((res) => {
+        setSession({ access_token: res.access_token });
+        setUser(res.user);
+        setPreferences(res.preferences);
+        setStats(res.stats || DEFAULT_STATS);
+        window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+      })
+      .catch(() => {
+        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+        setSession(null);
+        setUser(null);
+        setPreferences(null);
+        setStats(DEFAULT_STATS);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+  }, []);
 
-        return () => subscription.unsubscribe();
-    }, []);
+  const applyAuthResponse = (res: {
+    access_token: string;
+    user: ApiUser;
+    preferences: ApiPreferences;
+    stats?: ApiUserStats;
+  }) => {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    setSession({ access_token: res.access_token });
+    setUser(res.user);
+    setPreferences(res.preferences);
+    setStats(res.stats || DEFAULT_STATS);
+  };
 
-    const fetchPreferences = async (token: string) => {
-        try {
-            const data = await musicApi.getPreferences(token);
+  const signIn = async (email: string, password: string) => {
+    const res = await authApi.login(email, password);
+    applyAuthResponse(res);
+  };
 
-            if (data) {
-                setPreferences(data);
-            } else {
-                // No preferences found (first login before onboarding)
-                setPreferences({ favorite_genres: [], onboarding_completed: false });
-            }
-        } catch (error) {
-            console.error('Error in fetchPreferences:', error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+  const signUp = async (email: string, password: string) => {
+    const res = await authApi.register(email, password);
+    applyAuthResponse(res);
+  };
 
-    const signOut = async () => {
-        try {
-            await supabase.auth.signOut();
-        } catch (error) {
-            console.error('Error signing out:', error);
-        } finally {
-            // Manually clear state to ensure UI updates immediately
-            setPreferences(null);
-            setSession(null);
-            setUser(null);
-        }
-    };
+  const signOut = async () => {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setPreferences(null);
+    setSession(null);
+    setUser(null);
+    setStats(DEFAULT_STATS);
+  };
 
-    const updatePreferences = async (genres: string[]) => {
-        if (!user || !session?.access_token) return;
+  const updatePreferences = async (genres: string[]) => {
+    if (!user || !session?.access_token) return;
 
-        const updates = {
-            user_id: user.id,
-            favorite_genres: genres,
-            onboarding_completed: true,
-        };
+    const updated = await musicApi.updatePreferences(session.access_token, {
+      favorite_genres: genres,
+      onboarding_completed: true,
+    });
 
-        try {
-            await musicApi.updatePreferences(session.access_token, updates);
+    setPreferences({
+      user_id: user.id,
+      favorite_genres: updated.favorite_genres,
+      onboarding_completed: updated.onboarding_completed,
+    });
+  };
 
-            // Update local state
-            setPreferences({
-                favorite_genres: genres,
-                onboarding_completed: true
-            });
-        } catch (error) {
-            console.error('Error updating preferences:', error);
-            throw error;
-        }
-    };
+  const updateUserProfile = async (payload: { full_name?: string; avatar_url?: string }) => {
+    if (!session?.access_token) return;
+    const res = await authApi.updateProfile(session.access_token, payload);
+    setUser(res.user);
+  };
 
-    const signIn = async (email: string, password: string) => {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-    };
+  const refreshUserStats = async () => {
+    if (!session?.access_token) return;
+    try {
+      const res = await authApi.me(session.access_token);
+      setStats(res.stats || DEFAULT_STATS);
+    } catch {
+      // Ignore transient network errors
+    }
+  };
 
-    const signUp = async (email: string, password: string) => {
-        const { error } = await supabase.auth.signUp({
-            email,
-            password,
-            options: {
-                data: { avatar_url: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}` }
-            }
-        });
-        if (error) throw error;
-    };
+  const triggerBreach = (state: boolean) => {
+    setIsBreaching(state);
+  };
 
-    const triggerBreach = (state: boolean) => {
-        setIsBreaching(state);
-    };
-
-    return (
-        <AuthContext.Provider value={{
-            session,
-            user,
-            preferences,
-            isLoading,
-            signIn,
-            signUp,
-            signOut,
-            updatePreferences,
-            isBreaching,
-            triggerBreach
-        }}>
-            {children}
-        </AuthContext.Provider>
-    );
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        user,
+        preferences,
+        stats,
+        isLoading,
+        signIn,
+        signUp,
+        signOut,
+        updatePreferences,
+        updateUserProfile,
+        refreshUserStats,
+        isBreaching,
+        triggerBreach,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
-    const context = useContext(AuthContext);
-    if (context === undefined) {
-        throw new Error('useAuth must be used within an AuthProvider');
-    }
-    return context;
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
 }
