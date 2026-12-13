@@ -109,17 +109,17 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
     }));
   };
 
-  return (
-    <UiPreferencesContext.Provider
-      value={{
+  return React.createElement(
+    UiPreferencesContext.Provider,
+    {
+      value: {
         preferences,
         isEffectiveReducedMotion,
         updatePreference,
         updateNotification,
-      }}
-    >
-      {children}
-    </UiPreferencesContext.Provider>
+      },
+    },
+    children
   );
 }
 
