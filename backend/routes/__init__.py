@@ -1,7 +1,5 @@
-from flask import Blueprint
+from .auth import auth_bp
+from .music import music_bp
+from .playlists import playlists_bp
 
-music_bp = Blueprint('music', __name__)
-auth_bp = Blueprint('auth', __name__)
-playlists_bp = Blueprint('playlists', __name__)
-
-from . import music, auth, playlists
+__all__ = ["auth_bp", "music_bp", "playlists_bp"]
