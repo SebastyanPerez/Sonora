@@ -1,38 +1,108 @@
-import { Play, Pause, SkipBack, SkipForward, Volume2, Heart, Repeat, Shuffle } from 'lucide-react';
-import { Slider } from './ui/slider';
-import { Button } from './ui/button';
-import { useRef, useState, useEffect } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import {
+  Heart,
+  Pause,
+  Play,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner@2.0.3';
 import { musicApi } from '../api/client';
+import { useAuth } from '../contexts/AuthContext';
 import { useMusic } from '../store/musicStore';
+import { Button } from './ui/button';
+import { Slider } from './ui/slider';
+
+function formatSeconds(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
 
 export function MusicPlayer() {
-  const { currentTrack, isPlaying, volume, togglePlay, setVolume } = useMusic();
-  const { session } = useAuth();
+  const {
+    currentTrack,
+    isPlaying,
+    volume,
+    isShuffle,
+    isRepeat,
+    togglePlay,
+    setIsPlaying,
+    setVolume,
+    playNext,
+    playPrevious,
+    toggleShuffle,
+    toggleRepeat,
+  } = useMusic();
+  const { session, refreshUserStats } = useAuth();
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isLiked, setIsLiked] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(30);
 
   useEffect(() => {
-    checkIfLiked();
-  }, [currentTrack, session]);
-
-  const checkIfLiked = async () => {
+    let active = true;
     if (!currentTrack || !session) {
       setIsLiked(false);
       return;
     }
-    try {
-      const likedTracks = await musicApi.getLikedTracks(session.access_token);
-      // Assuming likedTracks is an array of objects with spotify_id
-      const isFound = likedTracks.some((t: any) => t.spotify_id === currentTrack.id);
-      setIsLiked(isFound);
-    } catch (error) {
-      console.error('Error checking liked status:', error);
+
+    musicApi
+      .getLikedTracks(session.access_token)
+      .then((likedTracks) => {
+        if (!active) return;
+        const found = likedTracks.some(
+          (t: any) => (t.spotify_id || t.id) === currentTrack.id
+        );
+        setIsLiked(found);
+      })
+      .catch(() => {
+        if (active) setIsLiked(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentTrack, session]);
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setDuration(30);
+  }, [currentTrack?.id]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !currentTrack) return;
+
+    if (isPlaying && currentTrack.preview_url) {
+      audio.play().catch(() => {
+        setIsPlaying(false);
+      });
+    } else {
+      audio.pause();
     }
-  };
+  }, [isPlaying, currentTrack, setIsPlaying]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = isMuted ? 0 : volume;
+    }
+  }, [volume, isMuted]);
 
   const toggleLike = async () => {
-    if (!session || !currentTrack) return; // Or show login modal?
+    if (!currentTrack) return;
+    if (!session) {
+      toast.info('Inicia sesión para guardar canciones en tus favoritos.');
+      return;
+    }
 
     try {
       if (isLiked) {
@@ -42,152 +112,257 @@ export function MusicPlayer() {
         await musicApi.likeTrack(session.access_token, currentTrack);
         setIsLiked(true);
       }
-    } catch (error) {
-      console.error('Error toggling like:', error);
+      refreshUserStats();
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo actualizar favoritos.');
     }
   };
 
-  useEffect(() => {
-    if (audioRef.current && currentTrack) {
-      audioRef.current.load(); // Asegurarnos de recargar la fuente
-      if (isPlaying && currentTrack.preview_url) {
-        audioRef.current.play().catch((e: Error) => {
-          console.error("Playback failed", e);
-        });
-      } else {
-        audioRef.current.pause();
-      }
-    }
-  }, [isPlaying, currentTrack]);
-
-  useEffect(() => {
+  const handleSeek = (vals: number[]) => {
+    const nextTime = vals[0] ?? 0;
+    setCurrentTime(nextTime);
     if (audioRef.current) {
-      audioRef.current.volume = volume;
+      audioRef.current.currentTime = nextTime;
     }
-  }, [volume]);
+  };
+
+  const handleEnded = () => {
+    if (isRepeat && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().catch(() => setIsPlaying(false));
+      return;
+    }
+    setIsPlaying(false);
+    playNext();
+  };
 
   if (!currentTrack) return null;
 
+  const coverUrl =
+    currentTrack.album?.images?.[0]?.url || currentTrack.image_url || '';
+  const artistLabel =
+    currentTrack.artists?.map((a) => a.name).join(', ') ||
+    currentTrack.artist ||
+    'Artista';
+
   return (
-    <div className="fixed bottom-0 left-0 right-0 glass-panel-prowler border-t border-purple-500/40 z-50 shadow-[0_-10px_40px_rgba(168,85,247,0.15)]">
+    <footer
+      aria-label="Reproductor de música"
+      className="fixed bottom-0 left-0 right-0 surface-panel border-t border-border z-50"
+    >
       <audio
         ref={audioRef}
         src={currentTrack.preview_url || ''}
-        onEnded={() => togglePlay()}
+        onTimeUpdate={() => {
+          if (audioRef.current) {
+            setCurrentTime(audioRef.current.currentTime);
+          }
+        }}
+        onLoadedMetadata={() => {
+          if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+            setDuration(audioRef.current.duration);
+          }
+        }}
+        onEnded={handleEnded}
       />
 
-      {/* Mobile Layout */}
-      <div className="md:hidden px-4 py-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 flex-1 min-w-0">
-            <div className="relative">
+      {/* Vista Móvil */}
+      <div className="md:hidden px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            {coverUrl ? (
               <img
-                src={currentTrack.album.images[0]?.url}
-                className="w-12 h-12 rounded flex-shrink-0 object-cover border border-purple-500/30"
+                src={coverUrl}
+                className="size-11 rounded-lg flex-shrink-0 object-cover border border-border"
                 alt={currentTrack.name}
               />
-              <div className="absolute inset-0 bg-purple-500/10 mix-blend-overlay" />
-            </div>
+            ) : (
+              <div className="size-11 rounded-lg bg-muted flex-shrink-0" />
+            )}
             <div className="flex flex-col min-w-0">
-              <span className="text-white text-sm truncate font-black uppercase tracking-tight glow-text-prowler">{currentTrack.name}</span>
-              <span className="text-zinc-500 text-xs truncate font-bold">
-                {currentTrack.artists.map((a: { name: string }) => a.name).join(', ')}
+              <span className="text-foreground text-sm font-semibold truncate">
+                {currentTrack.name}
+              </span>
+              <span className="text-muted-foreground text-xs truncate">
+                {artistLabel}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+              onClick={toggleLike}
+              className={isLiked ? 'text-primary' : 'text-muted-foreground'}
+            >
+              <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
+            </Button>
             <Button
               size="icon"
+              aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
               onClick={togglePlay}
-              className="bg-purple-600 hover:bg-purple-500 text-white h-12 w-12 rounded transition-prowler glow-prowler active:scale-90 border border-white/20"
+              disabled={!currentTrack.preview_url}
+              className="rounded-full size-10 bg-primary text-primary-foreground"
             >
-              {isPlaying ? <Pause className="w-5 h-5 fill-white" /> : <Play className="w-5 h-5 fill-white ml-0.5" />}
+              {isPlaying ? (
+                <Pause className="size-5 fill-current" />
+              ) : (
+                <Play className="size-5 fill-current ml-0.5" />
+              )}
             </Button>
           </div>
         </div>
       </div>
 
-      {/* Desktop Layout */}
-      <div className="hidden md:block px-8 py-5">
-        <div className="max-w-screen-2xl mx-auto flex items-center justify-between gap-12">
-          {/* Now Playing */}
-          <div className="flex items-center gap-5 min-w-[320px]">
-            <div className="relative group">
-              <div className="absolute -inset-1 bg-purple-600 rounded-lg blur opacity-25 group-hover:opacity-100 transition duration-1000 group-hover:duration-200" />
+      {/* Vista Escritorio */}
+      <div className="hidden md:block px-6 py-3">
+        <div className="max-w-screen-2xl mx-auto grid grid-cols-[minmax(240px,1fr)_minmax(340px,1.5fr)_minmax(180px,1fr)] items-center gap-6">
+          {/* Canción actual */}
+          <div className="flex items-center gap-3.5 min-w-0">
+            {coverUrl ? (
               <img
-                src={currentTrack.album.images[0]?.url}
-                className="relative w-16 h-16 rounded flex-shrink-0 object-cover transition-prowler group-hover:scale-110 border border-purple-500/50"
+                src={coverUrl}
+                className="size-14 rounded-lg flex-shrink-0 object-cover border border-border"
                 alt={currentTrack.name}
               />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-white font-black uppercase tracking-tighter hover:text-purple-400 cursor-pointer transition-colors glow-text-prowler text-lg">{currentTrack.name}</span>
-              <span className="text-zinc-500 text-xs font-bold hover:text-white cursor-pointer transition-colors tracking-wide">
-                {currentTrack.artists.map((a: { name: string }) => a.name).join(', ')}
+            ) : (
+              <div className="size-14 rounded-lg bg-muted flex-shrink-0" />
+            )}
+            <div className="flex flex-col min-w-0">
+              <span className="text-foreground font-semibold text-sm truncate">
+                {currentTrack.name}
+              </span>
+              <span className="text-muted-foreground text-xs truncate">
+                {artistLabel}
               </span>
               {!currentTrack.preview_url && (
-                <span className="text-red-500 text-[9px] font-black mt-2 bg-red-950/40 px-2 py-0.5 border border-red-500/30 uppercase tracking-[0.2em]">
-                  No Source
+                <span className="text-destructive text-xs font-medium mt-0.5">
+                  Vista previa no disponible
                 </span>
               )}
             </div>
             <Button
               variant="ghost"
               size="icon"
-              className={`ml-4 transition-prowler hover:scale-125 ${isLiked ? 'text-purple-500' : 'text-zinc-600 hover:text-purple-400'}`}
+              aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+              className={`shrink-0 ${
+                isLiked ? 'text-primary' : 'text-muted-foreground'
+              }`}
               onClick={toggleLike}
             >
-              <Heart className={`w-6 h-6 ${isLiked ? 'fill-current' : ''}`} />
+              <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
             </Button>
           </div>
 
-          {/* Player Controls */}
-          <div className="flex flex-col items-center gap-4 flex-1 max-w-2xl">
-            <div className="flex items-center gap-8">
-              <Button variant="ghost" size="icon" className="text-zinc-600 hover:text-purple-400 transition-prowler">
-                <Shuffle className="w-5 h-5" />
+          {/* Controles centrales */}
+          <div className="flex flex-col items-center gap-1.5 w-full max-w-xl justify-self-center">
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Reproducción aleatoria"
+                aria-pressed={isShuffle}
+                onClick={toggleShuffle}
+                className={`size-9 ${
+                  isShuffle ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                }`}
+              >
+                <Shuffle className="size-4" />
               </Button>
-              <Button variant="ghost" size="icon" className="text-zinc-600 hover:text-purple-400 transition-prowler">
-                <SkipBack className="w-6 h-6" />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Canción anterior"
+                onClick={playPrevious}
+                className="size-9 text-foreground"
+              >
+                <SkipBack className="size-5" />
               </Button>
               <Button
                 size="icon"
+                aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
                 onClick={togglePlay}
-                className="bg-purple-600 hover:bg-purple-500 text-white w-14 h-14 rounded-full glow-prowler transition-prowler hover:scale-110 active:scale-95 border-2 border-white/10"
+                disabled={!currentTrack.preview_url}
+                className="size-11 rounded-full bg-primary text-primary-foreground shadow-sm"
               >
-                {isPlaying ? <Pause className="w-7 h-7 fill-white" /> : <Play className="w-7 h-7 fill-white ml-1" />}
+                {isPlaying ? (
+                  <Pause className="size-5 fill-current" />
+                ) : (
+                  <Play className="size-5 fill-current ml-0.5" />
+                )}
               </Button>
-              <Button variant="ghost" size="icon" className="text-zinc-600 hover:text-purple-400 transition-prowler">
-                <SkipForward className="w-6 h-6" />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Siguiente canción"
+                onClick={playNext}
+                className="size-9 text-foreground"
+              >
+                <SkipForward className="size-5" />
               </Button>
-              <Button variant="ghost" size="icon" className="text-zinc-600 hover:text-purple-400 transition-prowler">
-                <Repeat className="w-5 h-5" />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Repetir canción"
+                aria-pressed={isRepeat}
+                onClick={toggleRepeat}
+                className={`size-9 ${
+                  isRepeat ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                }`}
+              >
+                <Repeat className="size-4" />
               </Button>
             </div>
-            <div className="w-full flex items-center gap-4">
-              <span className="text-[10px] text-zinc-600 font-black tracking-widest">0:00</span>
-              <div className="flex-1 relative group py-2">
-                <Slider defaultValue={[0]} max={100} step={1} className="relative z-10" />
-                <div className="absolute inset-y-0 left-0 w-full bg-purple-500/5 blur-md pointer-events-none" />
-              </div>
-              <span className="text-[10px] text-zinc-600 font-black tracking-widest">0:29</span>
+
+            <div className="w-full flex items-center gap-3">
+              <span className="text-xs text-muted-foreground tabular-nums w-9 text-right">
+                {formatSeconds(currentTime)}
+              </span>
+              <Slider
+                aria-label="Progreso de la canción"
+                value={[Math.min(currentTime, duration || 30)]}
+                max={duration || 30}
+                step={0.25}
+                onValueChange={handleSeek}
+                className="flex-1"
+              />
+              <span className="text-xs text-muted-foreground tabular-nums w-9">
+                {formatSeconds(duration)}
+              </span>
             </div>
           </div>
 
-          {/* Volume Control */}
-          <div className="flex items-center gap-4 min-w-[200px] justify-end">
-            <Volume2 className="w-5 h-5 text-zinc-600 transition-colors hover:text-purple-400" />
+          {/* Control de volumen */}
+          <div className="flex items-center gap-2.5 justify-end">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={isMuted ? 'Activar sonido' : 'Silenciar'}
+              onClick={() => setIsMuted((prev) => !prev)}
+              className="size-9 text-muted-foreground"
+            >
+              {isMuted || volume === 0 ? (
+                <VolumeX className="size-5" />
+              ) : (
+                <Volume2 className="size-5" />
+              )}
+            </Button>
             <Slider
-              value={[volume * 100]}
-              onValueChange={(vals: number[]) => setVolume(vals[0] / 100)}
+              aria-label="Volumen"
+              value={[isMuted ? 0 : Math.round(volume * 100)]}
+              onValueChange={(vals: number[]) => {
+                setIsMuted(false);
+                setVolume((vals[0] ?? 75) / 100);
+              }}
               max={100}
               step={1}
-              className="w-32"
+              className="w-28"
             />
           </div>
         </div>
       </div>
-    </div>
+    </footer>
   );
 }

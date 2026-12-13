@@ -1,4 +1,4 @@
-import { Home, Search, Library, Plus, Heart, Music2 } from 'lucide-react';
+import { Disc3, Heart, Home, Library, Plus, Search } from 'lucide-react';
 import { Button } from './ui/button';
 
 interface SidebarProps {
@@ -6,113 +6,120 @@ interface SidebarProps {
   onNavigate: (view: string) => void;
 }
 
+const CURATED_COLLECTIONS = [
+  'Mis favoritas',
+  'Electrónica',
+  'Chill Vibes',
+  'Workout Mix',
+  'Indie Rock',
+];
+
 export function Sidebar({ currentView, onNavigate }: SidebarProps) {
-  const playlists = [
-    'Mis favoritas',
-    'Electrónica',
-    'Chill Vibes',
-    'Workout Mix',
-    'Indie Rock'
+  const navItems = [
+    { id: 'home', label: 'Inicio', icon: Home },
+    { id: 'search', label: 'Buscar', icon: Search },
+    { id: 'library', label: 'Tu biblioteca', icon: Library },
   ];
 
   return (
-    <div className="w-64 glass-panel-prowler border-r border-purple-500/30 h-screen flex flex-col z-40 relative overflow-hidden">
-      {/* Background Aura */}
-      <div className="absolute -top-24 -left-24 w-48 h-48 bg-purple-600/10 blur-[100px] pointer-events-none" />
-
-      {/* Logo */}
-      <div className="p-8 flex items-center gap-3 relative z-10">
-        <div className="relative group">
-          <Music2 className="w-9 h-9 text-purple-500 group-hover:animate-glitch-subtle transition-prowler group-hover:scale-110 drop-shadow-[0_0_10px_rgba(168,85,247,0.8)]" />
+    <aside
+      aria-label="Navegación principal"
+      className="w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border h-screen flex flex-col z-30 select-none"
+    >
+      {/* Marca */}
+      <div className="px-6 pt-6 pb-5 flex items-center gap-3">
+        <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <Disc3 className="size-5" />
         </div>
-        <span className="text-white font-black text-xl tracking-tighter glow-text-prowler uppercase italic">MusicApp</span>
+        <div className="flex flex-col">
+          <span className="font-display font-bold text-lg leading-none tracking-tight text-sidebar-foreground">
+            Prowler
+          </span>
+          <span className="text-xs text-muted-foreground">Reproductor</span>
+        </div>
       </div>
 
-      {/* Main Navigation */}
-      <nav className="px-4 space-y-3 relative z-10">
-        <Button
-          variant="ghost"
-          className={`w-full justify-start gap-4 transition-prowler h-12 relative overflow-hidden group ${currentView === 'home'
-              ? 'text-white bg-purple-600/20 border-l-2 border-purple-500 glow-prowler'
-              : 'text-zinc-500 hover:text-white hover:bg-white/5'
-            }`}
-          onClick={() => onNavigate('home')}
-        >
-          <Home className={`w-5 h-5 ${currentView === 'home' ? 'text-purple-400' : ''}`} />
-          <span className="font-bold tracking-tight uppercase text-xs">Inicio</span>
-          {currentView === 'home' && <div className="absolute right-0 w-1 h-full bg-purple-500 blur-[2px]" />}
-        </Button>
-        <Button
-          variant="ghost"
-          className={`w-full justify-start gap-4 transition-prowler h-12 relative overflow-hidden group ${currentView === 'search'
-              ? 'text-white bg-purple-600/20 border-l-2 border-purple-500 glow-prowler'
-              : 'text-zinc-500 hover:text-white hover:bg-white/5'
-            }`}
-          onClick={() => onNavigate('search')}
-        >
-          <Search className={`w-5 h-5 ${currentView === 'search' ? 'text-purple-400' : ''}`} />
-          <span className="font-bold tracking-tight uppercase text-xs">Buscar</span>
-          {currentView === 'search' && <div className="absolute right-0 w-1 h-full bg-purple-500 blur-[2px]" />}
-        </Button>
-        <Button
-          variant="ghost"
-          className={`w-full justify-start gap-4 transition-prowler h-12 relative overflow-hidden group ${currentView === 'library'
-              ? 'text-white bg-purple-600/20 border-l-2 border-purple-500 glow-prowler'
-              : 'text-zinc-500 hover:text-white hover:bg-white/5'
-            }`}
-          onClick={() => onNavigate('library')}
-        >
-          <Library className={`w-5 h-5 ${currentView === 'library' ? 'text-purple-400' : ''}`} />
-          <span className="font-bold tracking-tight uppercase text-xs">Tu biblioteca</span>
-          {currentView === 'library' && <div className="absolute right-0 w-1 h-full bg-purple-500 blur-[2px]" />}
-        </Button>
+      {/* Navegación primaria */}
+      <nav aria-label="Secciones" className="px-3 space-y-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = currentView === item.id;
+          return (
+            <Button
+              key={item.id}
+              variant="ghost"
+              aria-current={isActive ? 'page' : undefined}
+              className={`w-full justify-start gap-3 h-10 px-3 rounded-lg text-sm ${
+                isActive
+                  ? 'bg-sidebar-accent text-sidebar-foreground font-semibold'
+                  : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-sidebar-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-sidebar-accent/60'
+              }`}
+              onClick={() => onNavigate(item.id)}
+            >
+              <Icon className={`size-4 ${isActive ? 'text-primary' : ''}`} />
+              <span>{item.label}</span>
+            </Button>
+          );
+        })}
       </nav>
 
-      <div className="h-px bg-gradient-to-r from-transparent via-purple-500/40 to-transparent mx-6 my-8" />
+      <div className="h-px bg-sidebar-border mx-4 my-5" />
 
-      {/* Playlists */}
-      <div className="flex-1 px-4 overflow-y-auto scrollbar-hide relative z-10">
-        <div className="flex items-center justify-between mb-6 px-2">
-          <Button variant="ghost" className="text-zinc-500 hover:text-purple-400 px-0 gap-3 transition-prowler group">
-            <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" />
-            <span className="text-[10px] font-black uppercase tracking-[0.2em]">New Archive</span>
-          </Button>
+      {/* Colecciones y Playlists */}
+      <div className="flex-1 px-3 overflow-y-auto scrollbar-thin pb-6">
+        <div className="flex items-center justify-between px-3 mb-2">
+          <span className="text-xs font-semibold text-muted-foreground">
+            Colecciones
+          </span>
+          <button
+            type="button"
+            onClick={() => onNavigate('library')}
+            aria-label="Crear nueva playlist en Tu biblioteca"
+            title="Ir a Tu biblioteca para crear playlist"
+            className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground pressable [@media(hover:hover)_and_(pointer:fine)]:hover:bg-sidebar-accent [@media(hover:hover)_and_(pointer:fine)]:hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none cursor-pointer"
+          >
+            <Plus className="size-4" />
+          </button>
         </div>
 
         <Button
           variant="ghost"
-          className={`w-full justify-start gap-4 mb-4 transition-prowler h-14 group ${currentView === 'playlist:Canciones que te gustan'
-              ? 'text-white bg-purple-900/30'
-              : 'text-zinc-500 hover:text-white hover:bg-white/5'
-            }`}
-          onClick={() => onNavigate('playlist:Canciones que te gustan')}
+          aria-current={currentView === 'playlist:Mis favoritas' ? 'page' : undefined}
+          className={`w-full justify-start gap-3 h-11 px-3 mb-2 rounded-lg text-sm ${
+            currentView === 'playlist:Mis favoritas'
+              ? 'bg-sidebar-accent text-sidebar-foreground font-semibold'
+              : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-sidebar-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-sidebar-accent/60'
+          }`}
+          onClick={() => onNavigate('playlist:Mis favoritas')}
         >
-          <div className="bg-gradient-to-br from-purple-800 to-black p-2 rounded-lg border border-purple-500/30 glow-prowler group-hover:scale-110 transition-prowler">
-            <Heart className="w-5 h-5 text-purple-500 fill-current" />
-          </div>
-          <span className="font-bold text-xs uppercase tracking-tight">Vibes Collection</span>
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary/15 text-primary">
+            <Heart className="size-3.5 fill-current" />
+          </span>
+          <span className="truncate">Tus me gusta</span>
         </Button>
 
-        <div className="space-y-1 mt-6">
-          <span className="text-[9px] font-black text-purple-500/50 uppercase tracking-[0.3em] px-3 mb-4 block">Playlists</span>
-          {playlists.map((playlist, index) => (
-            <Button
-              key={index}
-              variant="ghost"
-              className={`w-full justify-start px-3 py-3 text-[11px] font-bold uppercase tracking-wide transition-prowler border-l-2 border-transparent ${currentView === `playlist:${playlist}`
-                  ? 'text-purple-400 bg-purple-500/10 border-purple-500'
-                  : 'text-zinc-500 hover:text-white hover:bg-white/5'
+        <div className="space-y-0.5 mt-3">
+          {CURATED_COLLECTIONS.map((playlist) => {
+            const viewId = `playlist:${playlist}`;
+            const isActive = currentView === viewId;
+            return (
+              <Button
+                key={playlist}
+                variant="ghost"
+                aria-current={isActive ? 'page' : undefined}
+                className={`w-full justify-start h-9 px-3 rounded-lg text-sm ${
+                  isActive
+                    ? 'bg-sidebar-accent text-sidebar-foreground font-semibold'
+                    : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-sidebar-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-sidebar-accent/60'
                 }`}
-              onClick={() => onNavigate(`playlist:${playlist}`)}
-            >
-              {playlist}
-            </Button>
-          ))}
+                onClick={() => onNavigate(viewId)}
+              >
+                <span className="truncate">{playlist}</span>
+              </Button>
+            );
+          })}
         </div>
       </div>
-
-      {/* Bottom Glow */}
-      <div className="absolute -bottom-12 -right-12 w-32 h-32 bg-purple-600/5 blur-[60px] pointer-events-none" />
-    </div>
+    </aside>
   );
 }
