@@ -1,5 +1,7 @@
-import { Home, Library, Search, User } from 'lucide-react';
+import { Home, Library, LogIn, Search, User } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useMusic } from '../store/musicStore';
+import { LoginModal } from './auth/LoginModal';
 
 interface MobileNavProps {
   currentView: string;
@@ -8,18 +10,18 @@ interface MobileNavProps {
 
 export function MobileNav({ currentView, onNavigate }: MobileNavProps) {
   const { currentTrack } = useMusic();
+  const { user } = useAuth();
 
   const navItems = [
     { id: 'home', icon: Home, label: 'Inicio' },
     { id: 'search', icon: Search, label: 'Buscar' },
     { id: 'library', icon: Library, label: 'Biblioteca' },
-    { id: 'profile', icon: User, label: 'Perfil' },
   ];
 
   return (
     <div
-      className={`md:hidden fixed left-3 right-3 z-40 transition-[bottom] duration-200 ease-[var(--ease-out)] ${
-        currentTrack ? 'bottom-[76px]' : 'bottom-3'
+      className={`md:hidden fixed bottom-3 left-3 right-3 z-40 transition-transform duration-200 ease-[var(--ease-out)] ${
+        currentTrack ? '-translate-y-[68px]' : 'translate-y-0'
       }`}
     >
       <nav
@@ -46,6 +48,32 @@ export function MobileNav({ currentView, onNavigate }: MobileNavProps) {
             </button>
           );
         })}
+
+        {user ? (
+          <button
+            type="button"
+            aria-current={currentView === 'profile' ? 'page' : undefined}
+            onClick={() => onNavigate('profile')}
+            className={`flex flex-col items-center justify-center flex-1 min-h-12 gap-1 rounded-xl pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              currentView === 'profile'
+                ? 'bg-primary/15 text-primary font-semibold'
+                : 'text-muted-foreground'
+            }`}
+          >
+            <User className="size-5" />
+            <span className="text-xs leading-none">Perfil</span>
+          </button>
+        ) : (
+          <LoginModal>
+            <button
+              type="button"
+              className="flex flex-col items-center justify-center flex-1 min-h-12 gap-1 rounded-xl pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring text-muted-foreground"
+            >
+              <LogIn className="size-5" />
+              <span className="text-xs leading-none">Entrar</span>
+            </button>
+          </LoginModal>
+        )}
       </nav>
     </div>
   );

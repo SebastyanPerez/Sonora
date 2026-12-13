@@ -259,6 +259,45 @@
   .animate-breach-enter {
     animation: breach-fade 220ms var(--ease-out) forwards;
   }
+
+  /* Momento de autor puntual (1 sola vez al montar) en máscara SVG Prowler */
+  .prowler-eyes {
+    opacity: 1;
+    transition: opacity 300ms var(--ease-out);
+    @starting-style {
+      opacity: 0.12;
+    }
+  }
+
+  /* Indicador "Sonando ahora" 100% en compositor GPU (transform: scaleY) */
+  @keyframes eq-pulse {
+    0% {
+      transform: scaleY(0.25);
+    }
+    100% {
+      transform: scaleY(1);
+    }
+  }
+
+  .eq-bar {
+    transform-origin: bottom;
+    animation: eq-pulse 560ms ease-in-out infinite alternate;
+  }
+
+  .eq-bar:nth-child(2) {
+    animation-duration: 440ms;
+    animation-delay: -180ms;
+  }
+
+  .eq-bar:nth-child(3) {
+    animation-duration: 640ms;
+    animation-delay: -320ms;
+  }
+
+  [data-paused="true"] > .eq-bar {
+    animation-play-state: paused;
+    transform: scaleY(0.35);
+  }
 }
 
 /* ==========================================================================
@@ -269,9 +308,18 @@
   *,
   *::before,
   *::after {
-    animation-duration: 150ms !important;
-    animation-iteration-count: 1 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
     scroll-behavior: auto !important;
+  }
+
+  .eq-bar {
+    animation: none !important;
+    transform: scaleY(0.7) !important;
   }
 
   .pressable:active {
@@ -282,9 +330,18 @@
 html[data-reduced-motion="true"] *,
 html[data-reduced-motion="true"] *::before,
 html[data-reduced-motion="true"] *::after {
-  animation-duration: 150ms !important;
-  animation-iteration-count: 1 !important;
+  --tw-enter-scale: 1 !important;
+  --tw-exit-scale: 1 !important;
+  --tw-enter-translate-x: 0 !important;
+  --tw-enter-translate-y: 0 !important;
+  --tw-exit-translate-x: 0 !important;
+  --tw-exit-translate-y: 0 !important;
   scroll-behavior: auto !important;
+}
+
+html[data-reduced-motion="true"] .eq-bar {
+  animation: none !important;
+  transform: scaleY(0.7) !important;
 }
 
 html[data-reduced-motion="true"] .pressable:active {

@@ -100,8 +100,8 @@ export function LoginModal({ children }: { children?: React.ReactNode }) {
                 className="fill-card stroke-primary"
                 strokeWidth="3"
               />
-              <path d="M34 46 L47 51 L44 56 L31 51 Z" className="fill-prowler-pink" />
-              <path d="M66 46 L53 51 L56 56 L69 51 Z" className="fill-prowler-pink" />
+              <path d="M34 46 L47 51 L44 56 L31 51 Z" className="fill-prowler-pink prowler-eyes" />
+              <path d="M66 46 L53 51 L56 56 L69 51 Z" className="fill-prowler-pink prowler-eyes" />
             </svg>
           </div>
 
