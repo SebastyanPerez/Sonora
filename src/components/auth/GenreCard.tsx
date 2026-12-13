@@ -1,36 +1,42 @@
-import { cn } from '../ui/utils';
 import { Check } from 'lucide-react';
+import { cn } from '../ui/utils';
 
 interface GenreCardProps {
-    id: string;
-    name: string;
-    color: string;
-    selected: boolean;
-    onClick: () => void;
+  id: string;
+  name: string;
+  accentClass: string;
+  selected: boolean;
+  onClick: () => void;
 }
 
-export function GenreCard({ name, color, selected, onClick }: GenreCardProps) {
-    return (
-        <div
-            onClick={onClick}
-            className={cn(
-                "relative h-24 rounded-lg overflow-hidden cursor-pointer transition-all duration-300 group",
-                "hover:scale-105 active:scale-95",
-                selected ? "ring-2 ring-white ring-offset-2 ring-offset-black scale-105" : "opacity-80 hover:opacity-100"
-            )}
-        >
-            <div className={cn("absolute inset-0 bg-gradient-to-br", color)}></div>
-            <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"></div>
+export function GenreCard({ name, accentClass, selected, onClick }: GenreCardProps) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'relative flex h-20 w-full items-center justify-between rounded-xl border px-4 text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        selected
+          ? 'border-primary bg-primary/12 text-foreground shadow-xs'
+          : 'border-border bg-secondary/50 text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-secondary'
+      )}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span className={cn('size-2.5 rounded-full shrink-0', accentClass)} />
+        <span className="font-semibold text-sm truncate">{name}</span>
+      </div>
 
-            <div className="absolute inset-0 flex items-center justify-center p-2 text-center">
-                <span className="text-white font-bold text-lg drop-shadow-md">{name}</span>
-            </div>
-
-            {selected && (
-                <div className="absolute top-2 right-2 bg-white rounded-full p-1 shadow-lg">
-                    <Check className="w-3 h-3 text-purple-600" strokeWidth={4} />
-                </div>
-            )}
-        </div>
-    );
+      <span
+        className={cn(
+          'flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150',
+          selected
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-border bg-background/60 text-transparent'
+        )}
+      >
+        <Check className="size-3" strokeWidth={3} />
+      </span>
+    </button>
+  );
 }
