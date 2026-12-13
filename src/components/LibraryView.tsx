@@ -1,6 +1,6 @@
 import { Disc3, Heart, ListMusic, Loader2, Play, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useId, useState } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { musicApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Track, useMusic } from '../store/musicStore';

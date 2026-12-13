@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Toaster as Sonner, ToasterProps } from "sonner@2.0.3";
+import { Toaster as Sonner, ToasterProps } from "sonner";
 import { useLocalPreferences } from "../../hooks/useLocalPreferences";
 
 const Toaster = ({ ...props }: ToasterProps) => {

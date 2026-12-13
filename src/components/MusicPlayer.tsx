@@ -10,7 +10,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { musicApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { useMusic } from '../store/musicStore';
