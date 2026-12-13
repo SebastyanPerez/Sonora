@@ -1,30 +1,26 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from './contexts/AuthContext';
-import { Sidebar } from './components/Sidebar';
-import { MusicPlayer } from './components/MusicPlayer';
+import { useEffect, useState } from 'react';
 import { HomeView } from './components/HomeView';
-import { SearchView } from './components/SearchView';
 import { LibraryView } from './components/LibraryView';
+import { MobileNav } from './components/MobileNav';
+import { MusicPlayer } from './components/MusicPlayer';
 import { PlaylistView } from './components/PlaylistView';
-import { MobileNav } from './components/MobileNav'; // Import New Component
-
-import { MusicProvider } from './store/musicStore';
-
-import { UserMenu } from './components/auth/UserMenu';
-import { OnboardingModal } from './components/auth/OnboardingModal';
-import { ProfileView } from './components/ProfileView';
 import { PreferencesView } from './components/PreferencesView';
-
+import { ProfileView } from './components/ProfileView';
+import { SearchView } from './components/SearchView';
+import { Sidebar } from './components/Sidebar';
+import { OnboardingModal } from './components/auth/OnboardingModal';
+import { UserMenu } from './components/auth/UserMenu';
 import { RealityBreach } from './components/effects/RealityBreach';
+import { Toaster } from './components/ui/sonner';
+import { useAuth } from './contexts/AuthContext';
+import { MusicProvider } from './store/musicStore';
 
 export default function App() {
   const { user, isBreaching, triggerBreach } = useAuth();
   const [currentView, setCurrentView] = useState('home');
-  // Removed mobileMenuOpen state as it is no longer needed
 
-  // Redirect to home if logged out while on protected view
   useEffect(() => {
-    if (!user && (currentView === 'profile' || currentView === 'preferences' || currentView === 'library')) {
+    if (!user && (currentView === 'profile' || currentView === 'preferences')) {
       setCurrentView('home');
     }
   }, [user, currentView]);
@@ -35,20 +31,25 @@ export default function App() {
 
   const renderView = () => {
     if (currentView === 'home') {
-      return <HomeView />;
-    } else if (currentView === 'search') {
+      return <HomeView onNavigate={handleNavigate} />;
+    }
+    if (currentView === 'search') {
       return <SearchView />;
-    } else if (currentView === 'library') {
-      return <LibraryView />;
-    } else if (currentView === 'profile') {
+    }
+    if (currentView === 'library') {
+      return <LibraryView onNavigate={handleNavigate} />;
+    }
+    if (currentView === 'profile') {
       return <ProfileView />;
-    } else if (currentView === 'preferences') {
+    }
+    if (currentView === 'preferences') {
       return <PreferencesView />;
-    } else if (currentView.startsWith('playlist:')) {
+    }
+    if (currentView.startsWith('playlist:')) {
       const playlistName = currentView.replace('playlist:', '');
       return <PlaylistView playlistName={playlistName} />;
     }
-    return <HomeView />;
+    return <HomeView onNavigate={handleNavigate} />;
   };
 
   return (
@@ -56,28 +57,26 @@ export default function App() {
       <div className="flex h-screen bg-background text-foreground relative overflow-hidden">
         <OnboardingModal />
 
-        {/* Desktop Sidebar - Hidden on Mobile */}
+        {/* Sidebar de escritorio */}
         <div className="hidden md:block h-full">
           <Sidebar currentView={currentView} onNavigate={handleNavigate} />
         </div>
 
-        {/* User Menu - Absolute positioning */}
-        <div className="absolute top-4 right-4 z-50">
-          <UserMenu onNavigate={handleNavigate} />
+        {/* Columna principal con cabecera fija discreta para evitar solapamientos */}
+        <div className="flex-1 flex flex-col min-w-0 h-full">
+          <header className="flex items-center justify-end px-4 md:px-8 h-14 border-b border-border/60 bg-background/85 backdrop-blur-md shrink-0 z-20">
+            <UserMenu onNavigate={handleNavigate} />
+          </header>
+
+          <main className="flex-1 overflow-y-auto pb-40 md:pb-28 scrollbar-thin">
+            {renderView()}
+          </main>
         </div>
 
-        {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto pb-40 md:pb-24 scrollbar-hide">
-          {renderView()}
-        </main>
-
-        {/* Mobile Navigation Dock */}
         <MobileNav currentView={currentView} onNavigate={handleNavigate} />
-
-        {/* Music Player (Fixed Bottom) */}
         <MusicPlayer />
+        <Toaster position="bottom-right" />
 
-        {/* Effects */}
         {isBreaching && <RealityBreach onComplete={() => triggerBreach(false)} />}
       </div>
     </MusicProvider>
