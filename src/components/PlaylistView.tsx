@@ -1,45 +1,67 @@
-import { Clock, Disc3, Heart, Play } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { musicApi } from '../api/client';
+import {
+  ArrowLeft,
+  Clock,
+  Disc3,
+  Heart,
+  ListMusic,
+  Pause,
+  Play,
+  RefreshCw,
+} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { musicApi, UserPlaylist } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import { Track, useMusic } from '../store/musicStore';
+import { getCanonicalTrackId, Track, useMusic } from '../store/musicStore';
+import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Button } from './ui/button';
+import { EqualizerBars, triggerHeartPulse } from './ui/motion-primitives';
 
 interface PlaylistViewProps {
-  playlistName: string;
+  playlistName?: string;
+  playlistId?: string;
+  onNavigate?: (view: string) => void;
 }
 
 const COLLECTION_META: Record<
   string,
-  { image: string; description: string; searchQuery: string }
+  { title: string; image: string; description: string; searchQuery?: string }
 > = {
-  'Mis favoritas': {
+  favorites: {
+    title: 'Tus me gusta',
     image:
       'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80',
-    description: 'Tus canciones guardadas y recomendaciones afines.',
-    searchQuery: ' synthwave electronic hits',
+    description: 'Todas las canciones que has marcado con corazón.',
+  },
+  'Mis favoritas': {
+    title: 'Tus me gusta',
+    image:
+      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80',
+    description: 'Todas las canciones que has marcado con corazón.',
   },
   Electrónica: {
+    title: 'Electrónica',
     image:
       'https://images.unsplash.com/photo-1571266028243-3716f02d2d2e?auto=format&fit=crop&w=800&q=80',
     description: 'Sintetizadores, bajos profundos y pulsos nocturnos.',
     searchQuery: 'electronic synthwave',
   },
   'Chill Vibes': {
+    title: 'Chill Vibes',
     image:
       'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80',
     description: 'Ritmos suaves para concentrarte o descansar.',
     searchQuery: 'lo-fi chill beats',
   },
   'Workout Mix': {
+    title: 'Workout Mix',
     image:
       'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=800&q=80',
     description: 'Energía constante y ritmo alto de principio a fin.',
     searchQuery: 'workout hip hop energy',
   },
   'Indie Rock': {
+    title: 'Indie Rock',
     image:
       'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?auto=format&fit=crop&w=800&q=80',
     description: 'Guitarras alternativas y clásicos independientes.',
@@ -55,136 +77,166 @@ function formatDurationMs(ms?: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export function PlaylistView({ playlistName }: PlaylistViewProps) {
+export function PlaylistView({
+  playlistName = 'favorites',
+  playlistId,
+  onNavigate,
+}: PlaylistViewProps) {
+  const { session } = useAuth();
+  const {
+    currentTrack,
+    isPlaying,
+    likedTracks,
+    likedIds,
+    libraryLoading,
+    playTrack,
+    togglePlay,
+    toggleTrackLike,
+  } = useMusic();
+
+  const isFavoritesView =
+    !playlistId &&
+    (playlistName === 'favorites' || playlistName === 'Mis favoritas');
+
+  const [userPlaylist, setUserPlaylist] = useState<UserPlaylist | null>(null);
+  const [remoteTracks, setRemoteTracks] = useState<Track[]>([]);
+  const [loading, setLoading] = useState(!isFavoritesView);
+  const [error, setError] = useState<string | null>(null);
+
   const meta = COLLECTION_META[playlistName] || {
+    title: playlistName,
     image:
       'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80',
-    description: 'Selección personalizada de canciones.',
+    description: 'Selección musical.',
     searchQuery: playlistName,
   };
 
-  const { session, refreshUserStats } = useAuth();
-  const { currentTrack, isPlaying, playTrack, togglePlay } = useMusic();
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  const loadRemote = useCallback(async () => {
+    if (isFavoritesView) return;
+
+    setLoading(true);
+    setError(null);
+    try {
+      if (playlistId) {
+        if (!session?.access_token) {
+          setError('Inicia sesión para ver el contenido de esta playlist.');
+          setRemoteTracks([]);
+          return;
+        }
+        const detail = await musicApi.getPlaylistDetail(
+          playlistId,
+          session.access_token
+        );
+        setUserPlaylist(detail);
+        setRemoteTracks(Array.isArray(detail.tracks) ? detail.tracks : []);
+      } else {
+        const res = await musicApi.search(meta.searchQuery || playlistName);
+        setUserPlaylist(null);
+        setRemoteTracks(res.tracks?.items || []);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'No se pudo cargar la lista de canciones.');
+      setRemoteTracks([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [isFavoritesView, playlistId, session?.access_token, meta.searchQuery, playlistName]);
 
   useEffect(() => {
-    let active = true;
+    loadRemote();
+  }, [loadRemote]);
 
-    const fetchTracks = async () => {
-      setLoading(true);
-      try {
-        if (session) {
-          const liked = await musicApi.getLikedTracks(session.access_token);
-          if (active) {
-            setLikedIds(new Set(liked.map((t: any) => t.spotify_id || t.id)));
-          }
-          if (playlistName === 'Mis favoritas' && liked.length > 0) {
-            if (active) {
-              setTracks(liked);
-              setLoading(false);
-            }
-            return;
-          }
-        }
+  const tracks = isFavoritesView ? likedTracks : remoteTracks;
+  const isBusy = isFavoritesView ? libraryLoading : loading;
 
-        const res = await musicApi.search(meta.searchQuery);
-        if (active) {
-          setTracks(res.tracks?.items || []);
-        }
-      } catch {
-        if (active) setTracks([]);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    fetchTracks();
-    return () => {
-      active = false;
-    };
-  }, [playlistName, session, meta.searchQuery]);
+  const title = playlistId
+    ? userPlaylist?.name || 'Playlist'
+    : meta.title;
+  const description = playlistId
+    ? userPlaylist?.description || 'Playlist personal'
+    : meta.description;
 
   const handlePlayAll = () => {
     if (tracks.length === 0) return;
     playTrack(tracks[0], tracks);
   };
 
-  const handleTrackClick = (track: Track) => {
-    if (currentTrack?.id === track.id) {
+  const handleTrackPress = (track: Track) => {
+    const id = getCanonicalTrackId(track);
+    if (currentTrack && getCanonicalTrackId(currentTrack) === id) {
       togglePlay();
     } else {
       playTrack(track, tracks);
     }
   };
 
-  const handleLike = async (e: React.MouseEvent, track: Track) => {
+  const handleLikePress = async (
+    e: React.MouseEvent<HTMLButtonElement>,
+    track: Track
+  ) => {
     e.stopPropagation();
-    if (!session) {
-      toast.info('Inicia sesión para guardar canciones en tus favoritos.');
-      return;
-    }
-
-    const id = track.id;
-    const isLiked = likedIds.has(id);
-    try {
-      if (isLiked) {
-        await musicApi.unlikeTrack(session.access_token, id);
-        setLikedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
-      } else {
-        await musicApi.likeTrack(session.access_token, track);
-        setLikedIds((prev) => {
-          const next = new Set(prev);
-          next.add(id);
-          return next;
-        });
-      }
-      refreshUserStats();
-    } catch (err: any) {
-      toast.error(err?.message || 'No se pudo actualizar favoritos.');
+    const target = e.currentTarget;
+    const nowLiked = await toggleTrackLike(track);
+    if (nowLiked) {
+      triggerHeartPulse(target);
     }
   };
 
   return (
     <div className="max-w-7xl mx-auto pb-10">
-      {/* Cabecera sin kicker/eyebrow decorativo */}
-      <div className="px-4 md:px-8 pt-7 pb-6 border-b border-border flex flex-col sm:flex-row items-start sm:items-end gap-5">
-        <ImageWithFallback
-          src={meta.image}
-          alt={playlistName}
-          className="size-36 md:size-44 rounded-xl border border-border object-cover shadow-md shrink-0"
-        />
-        <div className="space-y-2 flex-1 min-w-0">
-          <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground truncate">
-            {playlistName}
-          </h1>
-          <p className="text-muted-foreground text-sm max-w-xl">
-            {meta.description}
-          </p>
-          <div className="flex items-center gap-3 pt-1">
-            <Button
-              onClick={handlePlayAll}
-              disabled={tracks.length === 0}
-              className="rounded-full px-6 font-semibold"
-            >
-              <Play className="size-4 fill-current" />
-              Reproducir
-            </Button>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {tracks.length} {tracks.length === 1 ? 'canción' : 'canciones'}
-            </span>
+      <div className="px-4 md:px-8 pt-6 pb-6 border-b border-border space-y-4">
+        {onNavigate && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onNavigate(playlistId ? 'library' : 'home')}
+            className="text-muted-foreground -ml-2"
+          >
+            <ArrowLeft className="size-4" />
+            Volver
+          </Button>
+        )}
+
+        <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5">
+          {playlistId && !userPlaylist?.image_url ? (
+            <div className="size-32 md:size-40 rounded-xl border border-border bg-primary/15 text-primary flex items-center justify-center shrink-0">
+              <ListMusic className="size-14" />
+            </div>
+          ) : (
+            <ImageWithFallback
+              src={userPlaylist?.image_url || meta.image}
+              alt={title}
+              className="size-32 md:size-40 rounded-xl border border-border object-cover shadow-md shrink-0"
+            />
+          )}
+
+          <div className="space-y-2 flex-1 min-w-0">
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground truncate">
+              {title}
+            </h1>
+            <p className="text-muted-foreground text-sm max-w-xl">
+              {description}
+            </p>
+            <div className="flex items-center gap-3 pt-1">
+              <Button
+                onClick={handlePlayAll}
+                disabled={tracks.length === 0}
+                className="rounded-full px-6 font-semibold"
+              >
+                <Play className="size-4 fill-current" />
+                Reproducir
+              </Button>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {tracks.length} {tracks.length === 1 ? 'canción' : 'canciones'}
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Tabla / Lista de pistas con tabular-nums */}
+      {/* Tabla / Lista de pistas con tabular-nums y botones desanidados */}
       <div className="px-4 md:px-8 pt-5">
-        {loading ? (
+        {isBusy ? (
           <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
@@ -193,13 +245,21 @@ export function PlaylistView({ playlistName }: PlaylistViewProps) {
               />
             ))}
           </div>
+        ) : error ? (
+          <div className="p-8 rounded-xl border border-border bg-card text-center space-y-3">
+            <p className="text-sm font-medium text-foreground">{error}</p>
+            <Button variant="outline" size="sm" onClick={loadRemote}>
+              <RefreshCw className="size-4" />
+              Reintentar
+            </Button>
+          </div>
         ) : tracks.length > 0 ? (
           <div>
-            <div className="hidden md:grid grid-cols-[2.5rem_1.5fr_1fr_3rem_3.5rem] gap-4 px-3 py-2 border-b border-border text-muted-foreground text-xs font-medium">
+            <div className="hidden md:grid grid-cols-[2.5rem_1.5fr_1fr_5.5rem_3.5rem] gap-4 px-3 py-2 border-b border-border text-muted-foreground text-xs font-medium">
               <div className="text-center">#</div>
               <div>Título</div>
               <div>Álbum</div>
-              <div />
+              <div className="text-right">Acciones</div>
               <div className="flex justify-end">
                 <Clock className="size-4" />
               </div>
@@ -207,8 +267,11 @@ export function PlaylistView({ playlistName }: PlaylistViewProps) {
 
             <div className="divide-y divide-border/50 mt-1">
               {tracks.map((track, index) => {
-                const isCurrent = currentTrack?.id === track.id;
-                const isLiked = likedIds.has(track.id);
+                const trackId = getCanonicalTrackId(track);
+                const isCurrent =
+                  !!currentTrack &&
+                  getCanonicalTrackId(currentTrack) === trackId;
+                const isLiked = likedIds.has(trackId);
                 const coverUrl =
                   track.album?.images?.[0]?.url || track.image_url || '';
                 const artistName =
@@ -218,78 +281,96 @@ export function PlaylistView({ playlistName }: PlaylistViewProps) {
 
                 return (
                   <div
-                    key={`${track.id}-${index}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleTrackClick(track)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleTrackClick(track);
-                      }
-                    }}
-                    className={`group grid grid-cols-[2rem_1fr_auto_auto] md:grid-cols-[2.5rem_1.5fr_1fr_3rem_3.5rem] gap-3 md:gap-4 px-3 py-2.5 items-center rounded-lg pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    key={`${trackId}-${index}`}
+                    className={`group grid grid-cols-[1fr_auto_auto] md:grid-cols-[2.5rem_1.5fr_1fr_5.5rem_3.5rem] gap-2 md:gap-4 px-2.5 py-2 items-center rounded-lg transition-colors duration-150 ${
                       isCurrent
                         ? 'bg-primary/10'
                         : '[@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/60'
                     }`}
                   >
-                    <div className="text-center text-xs text-muted-foreground tabular-nums">
-                      {isCurrent && isPlaying ? (
-                        <Play className="size-3.5 fill-primary text-primary mx-auto" />
+                    <div className="hidden md:flex items-center justify-center text-xs text-muted-foreground tabular-nums">
+                      {isCurrent ? (
+                        <EqualizerBars playing={isPlaying} />
                       ) : (
                         <span>{index + 1}</span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 min-w-0">
-                      {coverUrl ? (
-                        <img
-                          src={coverUrl}
-                          alt={track.name}
-                          loading="lazy"
-                          className="size-10 rounded-md object-cover shrink-0 border border-border"
-                        />
-                      ) : (
-                        <div className="size-10 rounded-md bg-muted flex items-center justify-center shrink-0">
-                          <Disc3 className="size-4 text-muted-foreground" />
-                        </div>
-                      )}
+                    <button
+                      type="button"
+                      onClick={() => handleTrackPress(track)}
+                      aria-label={`${isCurrent && isPlaying ? 'Pausar' : 'Reproducir'} ${track.name}`}
+                      className="flex items-center gap-3 min-w-0 text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md py-0.5"
+                    >
+                      <div className="relative size-10 rounded-md overflow-hidden bg-muted shrink-0 border border-border">
+                        {coverUrl ? (
+                          <img
+                            src={coverUrl}
+                            alt={track.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <Disc3 className="size-4 text-muted-foreground" />
+                          </div>
+                        )}
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 transition-opacity duration-150">
+                          {isCurrent && isPlaying ? (
+                            <Pause className="size-3.5 fill-white text-white" />
+                          ) : (
+                            <Play className="size-3.5 fill-white text-white ml-0.5" />
+                          )}
+                        </span>
+                      </div>
+
                       <div className="min-w-0">
-                        <div
-                          className={`text-sm font-medium truncate ${
-                            isCurrent ? 'text-primary' : 'text-foreground'
-                          }`}
-                        >
-                          {track.name}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="md:hidden">
+                            {isCurrent && <EqualizerBars playing={isPlaying} />}
+                          </span>
+                          <span
+                            className={`text-sm font-medium truncate ${
+                              isCurrent ? 'text-primary' : 'text-foreground'
+                            }`}
+                          >
+                            {track.name}
+                          </span>
                         </div>
                         <div className="text-xs text-muted-foreground truncate">
                           {artistName}
                         </div>
                       </div>
-                    </div>
+                    </button>
 
                     <div className="hidden md:block text-sm text-muted-foreground truncate">
                       {track.album?.name || 'Single'}
                     </div>
 
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={
-                        isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'
-                      }
-                      className={`size-8 ${
-                        isLiked ? 'text-primary' : 'text-muted-foreground'
-                      }`}
-                      onClick={(e) => handleLike(e, track)}
-                    >
-                      <Heart
-                        className={`size-4 ${isLiked ? 'fill-current' : ''}`}
-                      />
-                    </Button>
+                    <div className="flex items-center justify-end gap-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={
+                          isLiked
+                            ? `Quitar ${track.name} de favoritos`
+                            : `Guardar ${track.name} en favoritos`
+                        }
+                        aria-pressed={isLiked}
+                        className={`size-9 ${
+                          isLiked ? 'text-primary' : 'text-muted-foreground'
+                        }`}
+                        onClick={(e) => handleLikePress(e, track)}
+                      >
+                        <Heart
+                          className={`size-4 ${isLiked ? 'fill-current' : ''}`}
+                        />
+                      </Button>
+                      <AddToPlaylistPopover track={track} />
+                    </div>
 
-                    <div className="text-xs text-muted-foreground tabular-nums text-right">
+                    <div className="text-xs text-muted-foreground tabular-nums text-right pr-1">
                       {formatDurationMs(track.duration_ms)}
                     </div>
                   </div>
@@ -298,8 +379,28 @@ export function PlaylistView({ playlistName }: PlaylistViewProps) {
             </div>
           </div>
         ) : (
-          <div className="p-8 rounded-xl border border-border bg-card text-center text-sm text-muted-foreground">
-            No se encontraron canciones para esta colección. Verifica que el backend local esté corriendo.
+          <div className="p-10 rounded-xl border border-border bg-card text-center space-y-3">
+            <p className="text-sm font-medium text-foreground">
+              {isFavoritesView
+                ? 'Todavía no tienes canciones marcadas con me gusta.'
+                : playlistId
+                ? 'Esta playlist aún está vacía.'
+                : 'No encontramos canciones para esta mezcla.'}
+            </p>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              {isFavoritesView
+                ? 'Pulsa el corazón en cualquier canción para verla aparecer aquí al instante.'
+                : 'Usa el botón “+” en cualquier canción del inicio o del buscador para añadirla a esta playlist.'}
+            </p>
+            {onNavigate && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigate('search')}
+              >
+                Explorar canciones
+              </Button>
+            )}
           </div>
         )}
       </div>

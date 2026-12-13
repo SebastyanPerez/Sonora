@@ -1,5 +1,14 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 async function parseJsonSafe(response: Response) {
   try {
     return await response.json();
@@ -12,14 +21,19 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, init);
-  } catch {
-    throw new Error('No se pudo conectar con el servidor local (puerto 5000). Verifica que el backend en Python esté activo.');
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError('No pudimos conectar con el servicio de música. Intenta de nuevo en unos segundos.', 0);
   }
 
   const data = await parseJsonSafe(response);
   if (!response.ok) {
-    const message = (data && (data.error || data.message)) || `Error del servidor (${response.status})`;
-    throw new Error(message);
+    const message =
+      (data && (data.error || data.message)) ||
+      `No se pudo completar la operación (${response.status})`;
+    throw new ApiError(message, response.status);
   }
   return data as T;
 }
@@ -51,6 +65,18 @@ export interface AuthResponse {
   user: ApiUser;
   preferences: ApiPreferences;
   stats: ApiUserStats;
+}
+
+export interface UserPlaylist {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  image_url?: string;
+  is_public: boolean;
+  track_count: number;
+  created_at?: string | null;
+  tracks?: any[];
 }
 
 export const authApi = {
@@ -85,28 +111,57 @@ export const authApi = {
 };
 
 export const musicApi = {
-  search: async (query: string) => {
-    return requestJson<{ tracks?: { items?: any[] } }>(`/search?q=${encodeURIComponent(query)}`);
+  search: async (query: string, signal?: AbortSignal) => {
+    return requestJson<{ tracks?: { items?: any[] } }>(
+      `/search?q=${encodeURIComponent(query)}`,
+      { signal }
+    );
   },
 
-  getPlaylists: async (token?: string): Promise<any[]> => {
-    try {
-      const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
-      const data = await requestJson<any>('/playlists', { headers });
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
-    }
+  getPlaylists: async (token?: string): Promise<UserPlaylist[]> => {
+    const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+    const data = await requestJson<any>('/playlists', { headers });
+    return Array.isArray(data) ? data : [];
   },
 
-  createPlaylist: async (name: string, description: string, _userId?: string, token?: string) => {
+  getPlaylistDetail: async (playlistId: string, token: string): Promise<UserPlaylist> => {
+    return requestJson<UserPlaylist>(`/playlists/${encodeURIComponent(playlistId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  createPlaylist: async (
+    name: string,
+    description: string,
+    _userId?: string,
+    token?: string
+  ): Promise<UserPlaylist> => {
     const headers: HeadersInit = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    return requestJson<any>('/playlists', {
+    return requestJson<UserPlaylist>('/playlists', {
       method: 'POST',
       headers,
       body: JSON.stringify({ name, description }),
+    });
+  },
+
+  addTrackToPlaylist: async (playlistId: string, track: any, token: string) => {
+    return requestJson<any>(`/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        spotify_id: track.id || track.spotify_id,
+        name: track.name,
+        artists: track.artists,
+        album: track.album,
+        image_url: track.album?.images?.[0]?.url || track.image_url,
+        preview_url: track.preview_url,
+        duration_ms: track.duration_ms,
+      }),
     });
   },
 
@@ -139,14 +194,10 @@ export const musicApi = {
   },
 
   getLikedTracks: async (token: string): Promise<any[]> => {
-    try {
-      const data = await requestJson<any>('/tracks/like', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
-    }
+    const data = await requestJson<any>('/tracks/like', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return Array.isArray(data) ? data : [];
   },
 
   likeTrack: async (token: string, track: any) => {
@@ -176,12 +227,8 @@ export const musicApi = {
   },
 
   getRecommendations: async (genres: string[]): Promise<{ tracks: any[] }> => {
-    try {
-      const query = genres.length > 0 ? `?genres=${encodeURIComponent(genres.join(','))}` : '';
-      const data = await requestJson<{ tracks?: any[] }>(`/recommendations${query}`);
-      return { tracks: Array.isArray(data?.tracks) ? data.tracks : [] };
-    } catch {
-      return { tracks: [] };
-    }
+    const query = genres.length > 0 ? `?genres=${encodeURIComponent(genres.join(','))}` : '';
+    const data = await requestJson<{ tracks?: any[] }>(`/recommendations${query}`);
+    return { tracks: Array.isArray(data?.tracks) ? data.tracks : [] };
   },
 };

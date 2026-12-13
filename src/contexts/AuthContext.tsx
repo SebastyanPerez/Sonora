@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
+  ApiError,
   ApiPreferences,
   ApiUser,
   ApiUserStats,
@@ -8,6 +9,30 @@ import {
 } from '../api/client';
 
 const TOKEN_STORAGE_KEY = 'musicapp_access_token';
+
+function safeReadToken(): string | null {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function safeWriteToken(token: string) {
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
+
+function safeClearToken() {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
 
 export interface AppSession {
   access_token: string;
@@ -45,7 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isBreaching, setIsBreaching] = useState(false);
 
   useEffect(() => {
-    const savedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    const savedToken = safeReadToken();
     if (!savedToken) {
       setIsLoading(false);
       return;
@@ -58,10 +83,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(res.user);
         setPreferences(res.preferences);
         setStats(res.stats || DEFAULT_STATS);
-        window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+        safeWriteToken(res.access_token);
       })
-      .catch(() => {
-        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+      .catch((err) => {
+        // Solo invalidar token si el servidor confirmó 401/404 (no si el backend se está reiniciando)
+        if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+          safeClearToken();
+        }
         setSession(null);
         setUser(null);
         setPreferences(null);
@@ -78,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     preferences: ApiPreferences;
     stats?: ApiUserStats;
   }) => {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    safeWriteToken(res.access_token);
     setSession({ access_token: res.access_token });
     setUser(res.user);
     setPreferences(res.preferences);
@@ -96,7 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    safeClearToken();
     setPreferences(null);
     setSession(null);
     setUser(null);
@@ -130,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await authApi.me(session.access_token);
       setStats(res.stats || DEFAULT_STATS);
     } catch {
-      // Ignore transient network errors
+      // Ignorar errores transitorios
     }
   };
 
