@@ -1,6 +1,6 @@
 import uuid
 from flask import Blueprint, g, jsonify, request
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
 from models import Playlist, PlaylistTrack
@@ -66,7 +66,7 @@ def _create_playlist():
         return db_error_response(exc)
 
 
-@playlists_bp.route("/<playlist_id>", methods=["GET", "DELETE"])
+@playlists_bp.route("/<playlist_id>", methods=["GET", "PATCH", "DELETE"])
 @require_auth
 def playlist_detail(playlist_id: str):
     try:
@@ -85,6 +85,18 @@ def playlist_detail(playlist_id: str):
                 return jsonify({"error": "Playlist no encontrada."}), 404
 
             if request.method == "GET":
+                return jsonify(playlist.to_dict(include_tracks=True)), 200
+
+            if request.method == "PATCH":
+                data = request.get_json(silent=True) or {}
+                if "name" in data:
+                    clean_name = (data.get("name") or "").strip()
+                    if not clean_name:
+                        return jsonify({"error": "El nombre de la playlist no puede quedar vacío."}), 400
+                    playlist.name = clean_name
+                if "description" in data:
+                    playlist.description = (data.get("description") or "").strip()
+                session.flush()
                 return jsonify(playlist.to_dict(include_tracks=True)), 200
 
             session.delete(playlist)
@@ -136,5 +148,36 @@ def add_track_to_playlist(playlist_id: str):
             session.add(track)
             session.flush()
             return jsonify(track.to_dict()), 201
+    except Exception as exc:
+        return db_error_response(exc)
+
+
+@playlists_bp.route("/<playlist_id>/tracks/<track_id>", methods=["DELETE"])
+@require_auth
+def remove_track_from_playlist(playlist_id: str, track_id: str):
+    try:
+        pid = uuid.UUID(playlist_id)
+    except ValueError:
+        return jsonify({"error": "ID de playlist inválido."}), 400
+
+    clean_track_id = (track_id or "").strip()
+    if not clean_track_id:
+        return jsonify({"error": "ID de canción inválido."}), 400
+
+    try:
+        with get_db_session() as session:
+            playlist = session.scalar(
+                select(Playlist).where(Playlist.id == pid, Playlist.user_id == g.user_id)
+            )
+            if not playlist:
+                return jsonify({"error": "Playlist no encontrada."}), 404
+
+            session.execute(
+                delete(PlaylistTrack).where(
+                    PlaylistTrack.playlist_id == playlist.id,
+                    PlaylistTrack.spotify_id == clean_track_id,
+                )
+            )
+            return jsonify({"deleted": clean_track_id}), 200
     except Exception as exc:
         return db_error_response(exc)
