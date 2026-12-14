@@ -172,6 +172,35 @@ export const musicApi = {
     });
   },
 
+  updatePlaylist: async (
+    playlistId: string,
+    payload: { name?: string; description?: string },
+    token: string
+  ): Promise<UserPlaylist> => {
+    return requestJson<UserPlaylist>(`/playlists/${encodeURIComponent(playlistId)}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  removeTrackFromPlaylist: async (
+    playlistId: string,
+    trackId: string,
+    token: string
+  ) => {
+    return requestJson<{ deleted: string }>(
+      `/playlists/${encodeURIComponent(playlistId)}/tracks/${encodeURIComponent(trackId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+  },
+
   getPreferences: async (token: string): Promise<ApiPreferences | null> => {
     try {
       return await requestJson<ApiPreferences>('/user/preferences', {
