@@ -1,96 +1,82 @@
-# 🎧 Sonora — Reproductor Web de Música
+<p align="center">
+  <img src="public/readme-hero.svg" alt="Sonora — Reproductor Web de Música" width="100%" />
+</p>
 
-![React](https://img.shields.io/badge/React-18.3-61DAFB?style=flat-square&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-6.3-646CFF?style=flat-square&logo=vite&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![Flask](https://img.shields.io/badge/Flask-3.0-000000?style=flat-square&logo=flask&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![Deezer API](https://img.shields.io/badge/Audio-Deezer_Previews-FF5A1F?style=flat-square)
+<p align="center">
+  <img src="https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 18" />
+  <img src="https://img.shields.io/badge/Vite-6.3-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 6" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/Flask-3.0-111114?style=for-the-badge&logo=flask&logoColor=white" alt="Flask 3" />
+  <img src="https://img.shields.io/badge/PostgreSQL-18-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 18" />
+  <img src="https://img.shields.io/badge/Deezer-Previews_MP3-FF5A1F?style=for-the-badge" alt="Deezer API" />
+</p>
 
-Reproductor web de música con arquitectura **full-stack local** (**React + TypeScript + Flask + PostgreSQL 18**) y catálogo en tiempo real vía **Deezer API** (sin necesidad de claves pagas ni suscripciones cloud). Diseñado bajo un sistema editorial oscuro de alto contraste, aprovechamiento real del espacio y micro-interacciones aceleradas por GPU.
+<p align="center">
+  Reproductor web de música <b>full-stack local</b> con diseño editorial oscuro, catálogo en tiempo real vía <b>Deezer API</b> (sin claves pagas), persistencia en <b>PostgreSQL 18</b> y micro-interacciones aceleradas por GPU.
+</p>
 
----
+<p align="center">
+  <img src="public/readme-wave.svg" alt="Onda sonora animada" width="100%" />
+</p>
 
-## 🧭 Flujo de Pantallas y Navegación
+## 🎨 Colecciones Editoriales Integradas
 
-El enrutamiento sincroniza el historial del navegador (`#hash`) y coordina las vistas centrales con paneles contextuales y atajos instantáneos:
+El home utiliza una grilla **Bento** asimétrica con portadas editoriales locales y extracción automática de color ambiental (`useAmbientColor`) para teñir el panel de reproducción:
 
-```mermaid
-flowchart LR
-    Entry["Inicio de App (AppShell)"] --> Home["HomeView (Bento Editorial)"]
-    Entry --> Auth["AuthModal / OnboardingModal"]
-    Auth -->|"Login / Registro JWT"| Breach["Transicion RealityBreach"]
-    Breach --> Home
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="public/covers/electronica.jpg" alt="Electrónica" width="180" /><br />
+      <sub><b>Electrónica</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="public/covers/chill-vibes.jpg" alt="Chill Vibes" width="180" /><br />
+      <sub><b>Chill Vibes</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="public/covers/workout-mix.jpg" alt="Workout Mix" width="180" /><br />
+      <sub><b>Workout Mix</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="public/covers/indie-rock.jpg" alt="Indie Rock" width="180" /><br />
+      <sub><b>Indie Rock</b></sub>
+    </td>
+  </tr>
+</table>
 
-    subgraph Shell["Layout 3 Columnas (Desktop) / Dock (Movil)"]
-        direction TB
-        Sidebar["Sidebar Izquierdo"]
-        Home
-        Search["SearchView (Catalogo Deezer)"]
-        Library["LibraryView (Playlists y Favoritos)"]
-        Playlist["PlaylistView (Edicion Inline + Undo)"]
-        Profile["ProfileView (Requiere sesion)"]
-        Prefs["PreferencesView (Generos y Ajustes)"]
-        NowPlaying["NowPlayingPanel (Ambient Tint + Visualizer + Cola)"]
-    end
-
-    Sidebar --> Home
-    Sidebar --> Search
-    Sidebar --> Library
-    Sidebar --> Playlist
-    Home -->|"Play / Seleccionar"| NowPlaying
-    Search -->|"Reproducir / Agregar"| Playlist
-    Library --> Playlist
-    Profile <--> Prefs
-
-    subgraph Overlays["Capas Globales Instantaneas"]
-        QS["QuickSearchCommand (Ctrl+K o /)"]
-        Player["MusicPlayer Dock (Barra GPU scaleX)"]
-        Sheet["Now Playing Sheet Movil (vaul)"]
-        Toast["Notificaciones y Undo (Sonner)"]
-    end
-
-    QS -->|"Salto 0ms"| Search
-    QS -->|"Salto 0ms"| Playlist
-    Player <--> NowPlaying
-    Player -->|"Tap en movil"| Sheet
-    Playlist -->|"Quitar track / Borrar"| Toast
-```
-
----
-
-## 🏗️ Arquitectura y Flujo de Datos
-
-```mermaid
-flowchart TD
-    UI["Componentes React 18 + Tailwind v4"] --> Zustand["Zustand Store (playerStore: audio, cola, volumen)"]
-    UI --> Query["TanStack React Query (cache, deduplicacion, mutations)"]
-    Query -->|"REST JSON + Bearer JWT"| Flask["Backend Flask 3 (Blueprints: auth, music, playlists)"]
-    Flask --> Cache["TTLCache en memoria (cachetools: 304ms -> 0.36ms)"]
-    Flask --> ORM["SQLAlchemy 2.0 + psycopg3"]
-    ORM --> PG["PostgreSQL 18 Local (usuarios, playlists, preferencias)"]
-    Cache --> Deezer["Deezer Public API (busqueda, charts y previews MP3)"]
-```
-
----
+<p align="center">
+  <img src="public/readme-wave.svg" alt="Onda sonora animada" width="100%" />
+</p>
 
 ## ✨ Mejoras Clave y Sistema de Diseño
 
 > [!NOTE]
-> El proyecto evolucionó desde un prototipo con estética neón/Supabase hacia una arquitectura **100% local**, sin dependencias muertas y con un sistema visual editorial limpio.
+> El proyecto evolucionó desde un prototipo neón con dependencia cloud hacia una arquitectura **100% local**, sin librerías muertas y con un sistema visual editorial de alto contraste.
 
-### 🎨 Identidad Visual y Layout
-- **Paleta Editorial Neutra**: fondo `#0a0a0b`, superficies elevadas `#141416`, bordes sutiles de alto contraste y acento naranja editorial `#ff5a1f` cumpliendo **WCAG AA**.
-- **Tipografía Jerárquica**: `Bricolage Grotesque` (títulos display), `DM Sans` (interfaz y lectura) y `JetBrains Mono` (`tabular-nums` para tiempos, contadores y atajos).
-- **Layout Desktop de 3 Columnas**: `Sidebar` de navegación + vista central **Bento** (sin grids monótonos ni espacio muerto) + `NowPlayingPanel` contextual a la derecha.
-- **Portadas Editoriales Locales**: 4 colecciones con arte local en `public/covers/` (`electronica`, `chill-vibes`, `workout-mix`, `indie-rock`).
+| Área | Qué incluye |
+| :--- | :--- |
+| **🎨 Design System** | Paleta neutra oscura (`#0a0a0b` / `#141416`) con acento editorial `#ff5a1f` (**WCAG AA**), `Bricolage Grotesque` (display), `DM Sans` (UI) y `JetBrains Mono` (`tabular-nums`). |
+| **📐 Layout 3 Columnas** | `Sidebar` izquierdo + viewport central **Bento** sin espacio desperdiciado + `NowPlayingPanel` contextual a la derecha con cola y visualizador en vivo. |
+| **⚡ Búsqueda `0ms`** | Paleta de comandos global (`cmdk`) con `Ctrl+K` o `/` para saltar al instante entre pistas, vistas y playlists. |
+| **🔊 Audio & Ambient** | `<AudioVisualizer>` en Canvas reactivo al audio real + tinte ambiental dinámico basado en la portada activa. |
+| **📱 Móvil Nativo** | Bottom sheet deslizable (`vaul`) con gestos 1:1 para el reproductor completo y targets táctiles `>= 44×44px`. |
+| **🛡️ UX sin Fricción** | Edición inline de playlists y toasts con botón **Undo** (`sonner`) al quitar canciones o borrar colecciones. |
+| **🚀 Motion GPU** | Propiedades *composite-only* (`transform`, `opacity`, `clip-path`), barra de progreso `scaleX`, feedback táctil `:active` (`scale(0.97)`) y soporte a `prefers-reduced-motion`. |
 
-### ⚡ Experiencia de Usuario y Rendimiento
-- **Búsqueda Instantánea (`cmdk`)**: comando global `Ctrl+K` / `/` con apertura en `0ms` para saltar a canciones, vistas o playlists.
-- **Audio Visualizer & Ambient Tint**: canvas reactivo en tiempo real (`<AudioVisualizer>`) y tinte ambiental dinámico extraído de la portada activa (`useAmbientColor`).
-- **Experiencia Móvil Nativa (`vaul`)**: bottom sheet deslizable con gestos 1:1 para el reproductor en pantalla completa y targets táctiles `>= 44×44px`.
-- **Edición Inline y Red de Seguridad**: renombrar playlists directamente en vista y deshacer borrados de canciones o playlists mediante toasts **Undo** (`sonner`).
-- **Animaciones Composite-Only**: solo `transform`, `opacity` y `clip-path` (barra de progreso con `scaleX`, feedback táctil `:active` `scale(0.97)`, `@media (hover: hover) and (pointer: fine)` y soporte completo para `prefers-reduced-motion`).
+---
+
+## 🏗️ Arquitectura de Datos
+
+```mermaid
+flowchart TD
+    UI["React 18 + Tailwind v4"] --> Zustand["Zustand (playerStore: audio, cola, volumen)"]
+    UI --> Query["TanStack React Query (cache, deduplicacion, mutations)"]
+    Query -->|"REST JSON + Bearer JWT"| Flask["Flask 3 (Blueprints: auth, music, playlists)"]
+    Flask --> Cache["TTLCache en memoria (304ms -> 0.36ms)"]
+    Flask --> ORM["SQLAlchemy 2.0 + psycopg3"]
+    ORM --> PG["PostgreSQL 18 Local"]
+    Cache --> Deezer["Deezer Public API (busqueda, charts y previews MP3)"]
+```
 
 ---
 
@@ -124,10 +110,8 @@ flowchart TD
 <details>
 <summary><b>1. Base de Datos (PostgreSQL 18)</b></summary>
 
-Asegúrate de tener **PostgreSQL 18** ejecutándose en local (`localhost:5432`).
-Al iniciar el backend, `init_db()` crea automáticamente las tablas necesarias en la base de datos configurada en `backend/.env`.
-
-Copia la plantilla de entorno y ajusta tus credenciales:
+Asegúrate de tener **PostgreSQL 18** corriendo en local (`localhost:5432`).
+Al iniciar el backend, `init_db()` crea automáticamente las tablas en la base de datos configurada en `backend/.env`.
 
 ```bash
 cd backend
@@ -167,7 +151,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Verifica que la API y PostgreSQL estén activos visitando `http://localhost:5000/api/health`.
+Verifica que la API y PostgreSQL respondan en `http://localhost:5000/api/health`.
 
 </details>
 
@@ -191,24 +175,26 @@ La aplicación abrirá automáticamente en `http://localhost:3000`.
 ```text
 Musicappweb/
 ├── public/
-│   └── covers/              # Portadas editoriales locales
+│   ├── covers/                 # Portadas editoriales locales
+│   ├── readme-hero.svg         # Hero SVG animado del README
+│   └── readme-wave.svg         # Separador de onda animada
 ├── src/
 │   ├── components/
-│   │   ├── HomeView.tsx     # Dashboard Bento editorial
-│   │   ├── SearchView.tsx   # Buscador catálogo Deezer
-│   │   ├── LibraryView.tsx  # Biblioteca y colecciones
-│   │   ├── PlaylistView.tsx # Vista de playlist con edición inline
+│   │   ├── HomeView.tsx        # Dashboard Bento editorial
+│   │   ├── SearchView.tsx      # Buscador catálogo Deezer
+│   │   ├── LibraryView.tsx     # Biblioteca y colecciones
+│   │   ├── PlaylistView.tsx    # Vista de playlist con edición inline
 │   │   ├── NowPlayingPanel.tsx # Panel derecho (Visualizer + Cola)
 │   │   ├── QuickSearchCommand.tsx # Paleta Ctrl+K (cmdk)
-│   │   ├── MusicPlayer.tsx  # Reproductor inferior + Vaul sheet móvil
+│   │   ├── MusicPlayer.tsx     # Reproductor inferior + Vaul sheet móvil
 │   │   └── AudioVisualizer.tsx # Canvas reactivo al audio
-│   ├── hooks/               # useAmbientColor, queries y preferencias
-│   ├── store/               # Zustand playerStore + React Query
-│   └── index.css            # Tokens editoriales, tipografía y motion GPU
+│   ├── hooks/                  # useAmbientColor, queries y preferencias
+│   ├── store/                  # Zustand playerStore + React Query
+│   └── index.css               # Tokens editoriales, tipografía y motion GPU
 └── backend/
-    ├── app.py               # Entrypoint Flask + /api/health
-    ├── routes/              # auth, music y playlists blueprints
-    └── services/            # db_service (PostgreSQL) y music_service (Deezer + TTL)
+    ├── app.py                  # Entrypoint Flask + /api/health
+    ├── routes/                 # auth, music y playlists blueprints
+    └── services/               # db_service (PostgreSQL) y music_service (Deezer + TTL)
 ```
 
 **Endpoints principales (`/api`):**
@@ -219,6 +205,10 @@ Musicappweb/
 
 </details>
 
----
+<p align="center">
+  <img src="public/readme-wave.svg" alt="Onda sonora animada" width="100%" />
+</p>
 
-Desarrollado con dedicación como proyecto full-stack de ingeniería y diseño de producto.
+<p align="center">
+  <sub>Desarrollado como proyecto full-stack de ingeniería y diseño de producto.</sub>
+</p>
