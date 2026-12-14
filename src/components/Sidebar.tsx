@@ -1,4 +1,4 @@
-import { Disc3, Heart, Home, Library, ListMusic, Plus, Search } from 'lucide-react';
+import { Heart, Home, Library, ListMusic, Plus, Search } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useMusic } from '../store/musicStore';
 import { Button } from './ui/button';
@@ -34,19 +34,27 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
   return (
     <aside
       aria-label="Navegación principal"
-      className="w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border h-screen flex flex-col z-30 select-none"
+      className="w-60 bg-sidebar text-sidebar-foreground border-r border-sidebar-border h-screen flex flex-col z-30 select-none"
     >
-      {/* Marca */}
-      <div className="px-6 pt-6 pb-5 flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Disc3 className="size-5" />
+      {/* Marca minimalista geométrica Sonora */}
+      <div className="px-5 pt-5 pb-4 flex items-center gap-2.5">
+        <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+          </svg>
         </div>
-        <div className="flex flex-col">
-          <span className="font-display font-bold text-lg leading-none tracking-tight text-sidebar-foreground">
-            Prowler
-          </span>
-          <span className="text-xs text-muted-foreground">Reproductor</span>
-        </div>
+        <span className="font-display font-extrabold text-lg leading-none tracking-tight text-sidebar-foreground">
+          Sonora
+        </span>
       </div>
 
       {/* Navegación primaria */}
@@ -67,7 +75,7 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
               }`}
               onClick={() => onNavigate(item.id)}
             >
-              <Icon className={`size-4 ${isActive ? 'text-primary' : ''}`} />
+              <Icon className={`size-4 ${isActive ? 'text-brand' : ''}`} />
               <span>{item.label}</span>
             </Button>
           );
@@ -76,32 +84,30 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
 
       <div className="h-px bg-sidebar-border mx-4 my-4" />
 
-      {/* Favoritos, Mis playlists reales y Colecciones editoriales */}
-      <div className="flex-1 px-3 overflow-y-auto scrollbar-thin pb-6 space-y-5">
-        <div>
-          <Button
-            variant="ghost"
-            aria-current={isFavoritesActive ? 'page' : undefined}
-            className={`w-full justify-between gap-2 h-11 px-3 rounded-lg text-sm ${
-              isFavoritesActive
-                ? 'bg-sidebar-accent text-sidebar-foreground font-semibold'
-                : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-sidebar-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-sidebar-accent/60'
-            }`}
-            onClick={() => onNavigate('playlist:favorites')}
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <span className="flex size-7 items-center justify-center rounded-md bg-primary/15 text-primary shrink-0">
-                <Heart className="size-3.5 fill-current" />
-              </span>
-              <span className="truncate">Tus me gusta</span>
+      {/* Favoritos, Mis playlists reales y Mezclas */}
+      <div className="flex-1 px-3 overflow-y-auto scrollbar-thin pb-28 space-y-5">
+        <Button
+          variant="ghost"
+          aria-current={isFavoritesActive ? 'page' : undefined}
+          className={`w-full justify-between gap-2 h-10 px-3 rounded-lg text-sm ${
+            isFavoritesActive
+              ? 'bg-sidebar-accent text-sidebar-foreground font-semibold'
+              : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-sidebar-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-sidebar-accent/60'
+          }`}
+          onClick={() => onNavigate('playlist:favorites')}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <span className="flex size-6 items-center justify-center rounded-md bg-brand/15 text-brand shrink-0">
+              <Heart className="size-3.5 fill-current" />
             </span>
-            {session && likedTracks.length > 0 && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {likedTracks.length}
-              </span>
-            )}
-          </Button>
-        </div>
+            <span className="truncate">Tus me gusta</span>
+          </span>
+          {session && likedTracks.length > 0 && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {likedTracks.length}
+            </span>
+          )}
+        </Button>
 
         {/* Mis playlists reales */}
         <div>
@@ -159,10 +165,10 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
           )}
         </div>
 
-        {/* Colecciones editoriales (sin duplicar favoritos) */}
+        {/* Mezclas editoriales */}
         <div>
           <span className="px-3 mb-1.5 block text-xs font-semibold text-muted-foreground">
-            Explorar mezclas
+            Mezclas
           </span>
           <div className="space-y-0.5">
             {CURATED_COLLECTIONS.map((collection) => {

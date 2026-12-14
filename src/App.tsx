@@ -4,6 +4,7 @@ import { HomeView } from './components/HomeView';
 import { LibraryView } from './components/LibraryView';
 import { MobileNav } from './components/MobileNav';
 import { MusicPlayer } from './components/MusicPlayer';
+import { NowPlayingPanel } from './components/NowPlayingPanel';
 import { PlaylistView } from './components/PlaylistView';
 import { PreferencesView } from './components/PreferencesView';
 import { ProfileView } from './components/ProfileView';
@@ -196,6 +197,9 @@ function AppShell() {
           {renderView()}
         </main>
       </div>
+
+      {/* Panel derecho de reproducción y cola en pantallas anchas */}
+      <NowPlayingPanel onNavigate={handleNavigate} />
 
       <MobileNav currentView={currentView} onNavigate={handleNavigate} />
       <MusicPlayer />
