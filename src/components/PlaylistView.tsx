@@ -42,41 +42,35 @@ const COLLECTION_META: Record<
 > = {
   favorites: {
     title: 'Tus me gusta',
-    image:
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/electronica.jpg',
     description: 'Todas las canciones que has marcado con corazón.',
   },
   'Mis favoritas': {
     title: 'Tus me gusta',
-    image:
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/electronica.jpg',
     description: 'Todas las canciones que has marcado con corazón.',
   },
   Electrónica: {
     title: 'Electrónica',
-    image:
-      'https://images.unsplash.com/photo-1571266028243-3716f02d2d2e?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/electronica.jpg',
     description: 'Sintetizadores, bajos profundos y pulsos nocturnos.',
     searchQuery: 'electronic synthwave',
   },
   'Chill Vibes': {
     title: 'Chill Vibes',
-    image:
-      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/chill-vibes.jpg',
     description: 'Ritmos suaves para concentrarte o descansar.',
     searchQuery: 'lo-fi chill beats',
   },
   'Workout Mix': {
     title: 'Workout Mix',
-    image:
-      'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/workout-mix.jpg',
     description: 'Energía constante y ritmo alto de principio a fin.',
     searchQuery: 'workout hip hop energy',
   },
   'Indie Rock': {
     title: 'Indie Rock',
-    image:
-      'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/indie-rock.jpg',
     description: 'Guitarras alternativas y clásicos independientes.',
     searchQuery: 'indie rock alternative',
   },
@@ -118,8 +112,7 @@ export function PlaylistView({
 
   const meta = COLLECTION_META[playlistName] || {
     title: playlistName,
-    image:
-      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80',
+    image: '/covers/chill-vibes.jpg',
     description: 'Selección musical.',
     searchQuery: playlistName,
   };
@@ -467,7 +460,7 @@ export function PlaylistView({
                           </span>
                           <span
                             className={`text-sm font-medium truncate ${
-                              isCurrent ? 'text-primary' : 'text-foreground'
+                              isCurrent ? 'text-brand' : 'text-foreground'
                             }`}
                           >
                             {track.name}
@@ -495,7 +488,7 @@ export function PlaylistView({
                         }
                         aria-pressed={isLiked}
                         className={`size-9 ${
-                          isLiked ? 'text-primary' : 'text-muted-foreground'
+                          isLiked ? 'text-brand' : 'text-muted-foreground'
                         }`}
                         onClick={(e) => handleLikePress(e, track)}
                       >

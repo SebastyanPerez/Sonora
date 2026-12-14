@@ -179,7 +179,7 @@ export function MusicPlayer() {
           <div className="h-[2px] w-full bg-muted overflow-hidden" aria-hidden="true">
             <div
               ref={mobileProgressBarRef}
-              className="h-full w-full bg-primary origin-left"
+              className="h-full w-full bg-brand origin-left"
               style={{ transform: 'scaleX(0)' }}
             />
           </div>
@@ -221,7 +221,7 @@ export function MusicPlayer() {
                 aria-pressed={isLiked}
                 onClick={handleLikeClick}
                 className={`size-10 ${
-                  isLiked ? 'text-primary' : 'text-muted-foreground'
+                  isLiked ? 'text-brand' : 'text-muted-foreground'
                 }`}
               >
                 <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
@@ -294,7 +294,7 @@ export function MusicPlayer() {
                         }
                         aria-pressed={isLiked}
                         className={`size-9 ${
-                          isLiked ? 'text-primary' : 'text-muted-foreground'
+                          isLiked ? 'text-brand' : 'text-muted-foreground'
                         }`}
                         onClick={handleLikeClick}
                       >
@@ -325,7 +325,7 @@ export function MusicPlayer() {
                         onClick={toggleShuffle}
                         className={`size-9 ${
                           isShuffle
-                            ? 'text-primary bg-primary/10'
+                            ? 'text-brand bg-brand/10'
                             : 'text-muted-foreground'
                         }`}
                       >
@@ -396,7 +396,7 @@ export function MusicPlayer() {
                         onClick={toggleRepeat}
                         className={`size-9 ${
                           isRepeat
-                            ? 'text-primary bg-primary/10'
+                            ? 'text-brand bg-brand/10'
                             : 'text-muted-foreground'
                         }`}
                       >
@@ -539,7 +539,7 @@ export function MusicPlayer() {
                   aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
                   onClick={handleLikeClick}
                   className={`size-11 ${
-                    isLiked ? 'text-primary' : 'text-muted-foreground'
+                    isLiked ? 'text-brand' : 'text-muted-foreground'
                   }`}
                 >
                   <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
@@ -572,7 +572,7 @@ export function MusicPlayer() {
                 aria-pressed={isShuffle}
                 onClick={toggleShuffle}
                 className={`size-11 ${
-                  isShuffle ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                  isShuffle ? 'text-brand bg-brand/10' : 'text-muted-foreground'
                 }`}
               >
                 <Shuffle className="size-5" />
@@ -615,7 +615,7 @@ export function MusicPlayer() {
                 aria-pressed={isRepeat}
                 onClick={toggleRepeat}
                 className={`size-11 ${
-                  isRepeat ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                  isRepeat ? 'text-brand bg-brand/10' : 'text-muted-foreground'
                 }`}
               >
                 <Repeat className="size-5" />

@@ -21,7 +21,7 @@ import {
   usePlayerStore,
 } from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
-import { CURATED_COLLECTIONS } from './Sidebar';
+import { EDITORIAL_MIXES } from './HomeView';
 import { LoginModal } from './auth/LoginModal';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -461,20 +461,22 @@ export function LibraryView({
         {/* Tab Mezclas editoriales (accesible en móvil 390px) */}
         <TabsContent value="collections">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {CURATED_COLLECTIONS.map((col) => (
+            {EDITORIAL_MIXES.map((mix) => (
               <button
-                key={col}
+                key={mix.name}
                 type="button"
-                onClick={() => onNavigate?.(`playlist:${col}`)}
-                className="flex items-center gap-3.5 p-3.5 rounded-xl border border-border bg-card text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/60"
+                onClick={() => onNavigate?.(`playlist:${mix.name}`)}
+                className="flex items-center gap-3.5 p-3 rounded-xl border border-border bg-card text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/60"
               >
-                <div className="size-11 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">
-                  <Disc3 className="size-5" />
-                </div>
+                <img
+                  src={mix.cover}
+                  alt={mix.name}
+                  className="size-12 rounded-lg object-cover border border-border shrink-0"
+                />
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">{col}</h3>
+                  <h3 className="text-sm font-semibold text-foreground">{mix.name}</h3>
                   <p className="text-xs text-muted-foreground">
-                    Mezcla seleccionada
+                    {mix.subtitle}
                   </p>
                 </div>
               </button>
