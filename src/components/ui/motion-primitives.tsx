@@ -13,9 +13,9 @@ export function EqualizerBars({
       data-paused={playing ? 'false' : 'true'}
       className={`inline-flex items-end gap-[2px] h-3.5 w-3.5 shrink-0 ${className}`}
     >
-      <span className="eq-bar w-[3px] h-full rounded-full bg-primary" />
-      <span className="eq-bar w-[3px] h-full rounded-full bg-primary" />
-      <span className="eq-bar w-[3px] h-full rounded-full bg-primary" />
+      <span className="eq-bar w-[3px] h-full rounded-full bg-brand" />
+      <span className="eq-bar w-[3px] h-full rounded-full bg-brand" />
+      <span className="eq-bar w-[3px] h-full rounded-full bg-brand" />
     </span>
   );
 }

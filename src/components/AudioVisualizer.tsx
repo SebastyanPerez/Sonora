@@ -50,10 +50,10 @@ export function AudioVisualizer({
       if (accentRgb) {
         return `rgba(${accentRgb}, 0.85)`;
       }
-      const primary = getComputedStyle(document.documentElement)
-        .getPropertyValue('--primary')
+      const brand = getComputedStyle(document.documentElement)
+        .getPropertyValue('--brand')
         .trim();
-      return primary || '#8b2fc9';
+      return brand || '#ff5a1f';
     };
 
     const drawBars = () => {

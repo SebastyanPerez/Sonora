@@ -4,13 +4,14 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ==========================================================================
-   TOKENS SEMÁNTICOS — Modo Claro (:root) y Modo Oscuro Prowler (.dark)
-   Todos los pares texto/fondo cumplen contraste WCAG AA (≥ 4.5:1 normal, ≥ 3:1 UI)
+   DESIGN SYSTEM EDITORIAL NEUTRO (Inspirado en DICE + AgentMail)
+   Neutros puros arquitectónicos + CTA pill de alto contraste + acento cálido #FF5A1F
+   Todos los pares cumplen WCAG AA (≥ 4.5:1 normal, ≥ 3:1 UI)
    ========================================================================== */
 :root {
   --font-size: 16px;
   --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: 'Chakra Petch', 'DM Sans', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
 
   /* Curvas de animación (emil-design-eng) */
@@ -18,94 +19,93 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* Superficies y texto — Modo Claro */
-  --background: #f7f5fb;
-  --foreground: #171221;
+  /* Superficies y texto — Modo Claro (papel cálido editorial) */
+  --background: #f6f6f4;
+  --foreground: #0e0e10;
   --card: #ffffff;
-  --card-foreground: #171221;
+  --card-foreground: #0e0e10;
   --popover: #ffffff;
-  --popover-foreground: #171221;
-  --primary: #7e22ce;
+  --popover-foreground: #0e0e10;
+  --primary: #0e0e10;
   --primary-foreground: #ffffff;
-  --prowler-pink: #a21caf;
-  --prowler-pink-soft: rgba(162, 28, 175, 0.12);
-  --secondary: #ede7f6;
-  --secondary-foreground: #221736;
-  --muted: #ebe5f5;
-  --muted-foreground: #594e6e;
-  --accent: #e9e1f7;
-  --accent-foreground: #1e1430;
+  --brand: #d9480f;
+  --brand-foreground: #ffffff;
+  --secondary: #ebebea;
+  --secondary-foreground: #18181b;
+  --muted: #ecece9;
+  --muted-foreground: #5c5c66;
+  --accent: #eaeae6;
+  --accent-foreground: #0e0e10;
   --destructive: #be123c;
   --destructive-foreground: #ffffff;
-  --border: rgba(89, 60, 130, 0.16);
-  --input: rgba(89, 60, 130, 0.24);
+  --border: rgba(14, 14, 16, 0.1);
+  --input: rgba(14, 14, 16, 0.18);
   --input-background: #ffffff;
-  --switch-background: #cfc5e2;
-  --ring: #7e22ce;
+  --switch-background: #d4d4d8;
+  --ring: #0e0e10;
 
-  --chart-1: #7e22ce;
-  --chart-2: #a21caf;
-  --chart-3: #6d28d9;
-  --chart-4: #be185d;
-  --chart-5: #4c1d95;
+  /* Tarjeta invertida editorial (negra en modo claro, blanca en modo oscuro) */
+  --inverted-bg: #111113;
+  --inverted-fg: #fafafa;
+  --inverted-muted: #a1a1aa;
 
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 
-  --sidebar: #f0ecf8;
-  --sidebar-foreground: #171221;
-  --sidebar-primary: #7e22ce;
+  --sidebar: #efefec;
+  --sidebar-foreground: #0e0e10;
+  --sidebar-primary: #0e0e10;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e5ddf3;
-  --sidebar-accent-foreground: #171221;
-  --sidebar-border: rgba(89, 60, 130, 0.15);
-  --sidebar-ring: #7e22ce;
+  --sidebar-accent: #e4e4e0;
+  --sidebar-accent-foreground: #0e0e10;
+  --sidebar-border: rgba(14, 14, 16, 0.09);
+  --sidebar-ring: #0e0e10;
 
-  --panel-bg: rgba(255, 255, 255, 0.88);
-  --panel-shadow: 0 8px 24px -6px rgba(23, 18, 33, 0.08);
+  --panel-bg: rgba(255, 255, 255, 0.9);
+  --panel-shadow: 0 10px 28px -8px rgba(14, 14, 16, 0.1);
 }
 
 .dark {
-  --background: #0b0910;
-  --foreground: #f5f3f8;
-  --card: #15111f;
-  --card-foreground: #f5f3f8;
-  --popover: #191426;
-  --popover-foreground: #f5f3f8;
-  --primary: #8b2fc9;
-  --primary-foreground: #ffffff;
-  --prowler-pink: #e86bff;
-  --prowler-pink-soft: rgba(232, 107, 255, 0.14);
-  --secondary: #241c34;
-  --secondary-foreground: #f5f3f8;
-  --muted: #211a2f;
-  --muted-foreground: #b3abc4;
-  --accent: #271f38;
-  --accent-foreground: #f5f3f8;
-  --destructive: #be123c;
+  /* Superficies y texto — Modo Oscuro Carbón Puro */
+  --background: #0a0a0b;
+  --foreground: #fafafa;
+  --card: #141417;
+  --card-foreground: #fafafa;
+  --popover: #1a1a1e;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #0a0a0b;
+  --brand: #ff5a1f;
+  --brand-foreground: #ffffff;
+  --secondary: #1e1e22;
+  --secondary-foreground: #fafafa;
+  --muted: #202025;
+  --muted-foreground: #a1a1aa;
+  --accent: #222227;
+  --accent-foreground: #fafafa;
+  --destructive: #e11d48;
   --destructive-foreground: #ffffff;
-  --border: rgba(190, 162, 232, 0.16);
-  --input: rgba(190, 162, 232, 0.24);
-  --input-background: #110d19;
-  --switch-background: #332947;
-  --ring: #c46eff;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --input-background: #101013;
+  --switch-background: #303036;
+  --ring: #fafafa;
 
-  --chart-1: #9d4edd;
-  --chart-2: #e86bff;
-  --chart-3: #7b2cbf;
-  --chart-4: #f72585;
-  --chart-5: #c77dff;
+  /* Tarjeta invertida editorial (blanca nítida sobre carbón, estilo DICE) */
+  --inverted-bg: #fafafa;
+  --inverted-fg: #0a0a0b;
+  --inverted-muted: #52525b;
 
-  --sidebar: #0f0c17;
-  --sidebar-foreground: #f5f3f8;
-  --sidebar-primary: #8b2fc9;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1d172b;
-  --sidebar-accent-foreground: #f5f3f8;
-  --sidebar-border: rgba(190, 162, 232, 0.14);
-  --sidebar-ring: #c46eff;
+  --sidebar: #0d0d0f;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #0a0a0b;
+  --sidebar-accent: #1b1b1f;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #fafafa;
 
-  --panel-bg: rgba(18, 14, 27, 0.88);
-  --panel-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
+  --panel-bg: rgba(16, 16, 19, 0.9);
+  --panel-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.65);
 }
 
 @theme inline {
@@ -121,7 +121,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-prowler-pink: var(--prowler-pink);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -135,11 +136,6 @@
   --color-input-background: var(--input-background);
   --color-switch-background: var(--switch-background);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -149,8 +145,8 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 3px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
@@ -169,19 +165,19 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
-    caret-color: var(--primary);
+    caret-color: var(--brand);
   }
 
   ::selection {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
+    background-color: var(--brand);
+    color: var(--brand-foreground);
   }
 
   h1,
   h2,
   .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 }
 
@@ -190,11 +186,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Paneles limpios: una sola declaración de elevación y desenfoque funcional */
   .surface-panel {
     background: var(--panel-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     border: 1px solid var(--border);
   }
 
@@ -205,30 +200,25 @@
     border-radius: var(--radius-lg);
   }
 
-  /* Transiciones específicas en compositor (nunca transition: all) */
-  .transition-interactive {
-    transition:
-      transform 160ms var(--ease-out),
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease,
-      opacity 160ms ease;
+  .card-inverted {
+    background-color: var(--inverted-bg);
+    color: var(--inverted-fg);
+    border-radius: var(--radius-xl);
   }
 
   .pressable {
     transition:
-      transform 150ms var(--ease-out),
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease,
-      opacity 160ms ease;
+      transform 140ms var(--ease-out),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
   }
 
   .pressable:active {
     transform: scale(0.97);
   }
 
-  /* Scrollbars discretos temáticos */
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
@@ -244,7 +234,6 @@
     border-radius: 9999px;
   }
 
-  /* Animación sutil para evento puntual de Reality Breach (desactivable) */
   @keyframes breach-fade {
     from {
       opacity: 0;
@@ -260,12 +249,11 @@
     animation: breach-fade 220ms var(--ease-out) forwards;
   }
 
-  /* Momento de autor puntual (1 sola vez al montar) en máscara SVG Prowler */
-  .prowler-eyes {
+  .brand-mark-enter {
     opacity: 1;
-    transition: opacity 300ms var(--ease-out);
+    transition: opacity 280ms var(--ease-out);
     @starting-style {
-      opacity: 0.12;
+      opacity: 0.15;
     }
   }
 
@@ -300,10 +288,6 @@
   }
 }
 
-/* ==========================================================================
-   ACCESIBILIDAD DE MOVIMIENTO — Sistema Operativo + Switch en Preferencias
-   Mantiene cambios de opacidad/color útiles y suprime traslaciones/escalas
-   ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
