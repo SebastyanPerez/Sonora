@@ -17,7 +17,9 @@ import {
   useMusic,
   usePlayerStore,
 } from '../store/musicStore';
+import { useAmbientColor } from '../hooks/useAmbientColor';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
+import { AudioVisualizer } from './AudioVisualizer';
 import { Button } from './ui/button';
 import {
   Drawer,
@@ -132,10 +134,12 @@ export function MusicPlayer() {
     playNext();
   };
 
+  const coverUrl =
+    currentTrack?.album?.images?.[0]?.url || currentTrack?.image_url || '';
+  const ambientRgb = useAmbientColor(coverUrl);
+
   if (!currentTrack) return null;
 
-  const coverUrl =
-    currentTrack.album?.images?.[0]?.url || currentTrack.image_url || '';
   const artistLabel =
     currentTrack.artists?.map((a) => a.name).join(', ') ||
     currentTrack.artist ||
@@ -421,8 +425,19 @@ export function MusicPlayer() {
                 </div>
               </div>
 
-              {/* Control de volumen */}
-              <div className="flex items-center gap-2 justify-end">
+              {/* Control de volumen + mini espectro en compositor */}
+              <div className="flex items-center gap-3 justify-end">
+                <AudioVisualizer
+                  audioRef={audioRef}
+                  isPlaying={isPlaying}
+                  isMuted={isMuted}
+                  volume={volume}
+                  accentRgb={ambientRgb}
+                  bars={10}
+                  width={56}
+                  height={20}
+                  className="hidden lg:block opacity-85"
+                />
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -461,18 +476,27 @@ export function MusicPlayer() {
         </TooltipProvider>
       </footer>
 
-      {/* Now Playing Bottom Sheet arrastrable con Vaul para Móvil */}
+      {/* Now Playing Bottom Sheet arrastrable con Vaul y tinte ambiental dinámico */}
       <Drawer open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
-        <DrawerContent className="md:hidden px-6 pb-8 pt-2">
-          <DrawerHeader className="px-0 text-left">
+        <DrawerContent className="md:hidden px-6 pb-8 pt-2 overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-64 transition-opacity duration-400 ease-out"
+            style={{
+              background: ambientRgb
+                ? `radial-gradient(circle at 50% 0%, rgba(${ambientRgb}, 0.22), transparent 72%)`
+                : 'radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 72%)',
+            }}
+          />
+          <DrawerHeader className="px-0 text-left relative z-10">
             <DrawerTitle className="sr-only">{currentTrack.name}</DrawerTitle>
             <DrawerDescription className="sr-only">
               Controles de reproducción para {currentTrack.name}
             </DrawerDescription>
           </DrawerHeader>
 
-          <div className="space-y-6">
-            <div className="aspect-square max-w-[260px] mx-auto rounded-2xl overflow-hidden border border-border bg-muted shadow-lg">
+          <div className="space-y-6 relative z-10">
+            <div className="aspect-square max-w-[240px] mx-auto rounded-2xl overflow-hidden border border-border bg-muted shadow-lg">
               {coverUrl ? (
                 <img
                   src={coverUrl}
@@ -484,6 +508,19 @@ export function MusicPlayer() {
                   <Disc3 className="size-16 text-muted-foreground" />
                 </div>
               )}
+            </div>
+
+            <div className="flex justify-center">
+              <AudioVisualizer
+                audioRef={audioRef}
+                isPlaying={isPlaying}
+                isMuted={isMuted}
+                volume={volume}
+                accentRgb={ambientRgb}
+                bars={20}
+                width={200}
+                height={26}
+              />
             </div>
 
             <div className="flex items-center justify-between gap-3">

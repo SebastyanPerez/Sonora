@@ -17,6 +17,7 @@ import {
 import React, { useEffect, useState } from 'react';
 import { musicApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { useAmbientColor } from '../hooks/useAmbientColor';
 import {
   getCanonicalTrackId,
   Track,
@@ -178,6 +179,8 @@ export function PlaylistView({
   const description = playlistId
     ? userPlaylist?.description || 'Playlist personal'
     : meta.description;
+  const headerCover = userPlaylist?.image_url || meta.image;
+  const ambientRgb = useAmbientColor(playlistId && !userPlaylist?.image_url ? null : headerCover);
 
   const handleStartEdit = () => {
     setDraftName(userPlaylist?.name || '');
@@ -235,7 +238,17 @@ export function PlaylistView({
 
   return (
     <div className="max-w-7xl mx-auto pb-10">
-      <div className="px-4 md:px-8 pt-6 pb-6 border-b border-border space-y-4">
+      <div className="relative overflow-hidden px-4 md:px-8 pt-6 pb-6 border-b border-border space-y-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-400 ease-out"
+          style={{
+            background: ambientRgb
+              ? `radial-gradient(ellipse at 20% 0%, rgba(${ambientRgb}, 0.16), transparent 68%)`
+              : 'radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 68%)',
+          }}
+        />
+        <div className="relative z-10 space-y-4">
         {onNavigate && (
           <Button
             variant="ghost"
@@ -353,6 +366,7 @@ export function PlaylistView({
               </span>
             </div>
           </div>
+        </div>
         </div>
       </div>
 
