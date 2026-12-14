@@ -1,4 +1,6 @@
 import {
+  ChevronUp,
+  Disc3,
   Heart,
   Pause,
   Play,
@@ -9,13 +11,25 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { musicApi } from '../api/client';
-import { useAuth } from '../contexts/AuthContext';
-import { useMusic } from '../store/musicStore';
+import React, { useEffect, useRef, useState } from 'react';
+import { getCanonicalTrackId, useMusic } from '../store/musicStore';
+import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { Button } from './ui/button';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from './ui/drawer';
+import { triggerHeartPulse } from './ui/motion-primitives';
 import { Slider } from './ui/slider';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from './ui/tooltip';
 
 function formatSeconds(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -30,53 +44,44 @@ export function MusicPlayer() {
     currentTrack,
     isPlaying,
     volume,
+    isMuted,
     isShuffle,
     isRepeat,
+    likedIds,
     togglePlay,
     setIsPlaying,
     setVolume,
+    setIsMuted,
+    toggleMute,
     playNext,
     playPrevious,
     toggleShuffle,
     toggleRepeat,
+    toggleTrackLike,
   } = useMusic();
-  const { session, refreshUserStats } = useAuth();
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [isLiked, setIsLiked] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const mobileProgressBarRef = useRef<HTMLDivElement | null>(null);
+
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(30);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    if (!currentTrack || !session) {
-      setIsLiked(false);
-      return;
-    }
+  const trackId = currentTrack ? getCanonicalTrackId(currentTrack) : '';
+  const isLiked = trackId ? likedIds.has(trackId) : false;
 
-    musicApi
-      .getLikedTracks(session.access_token)
-      .then((likedTracks) => {
-        if (!active) return;
-        const found = likedTracks.some(
-          (t: any) => (t.spotify_id || t.id) === currentTrack.id
-        );
-        setIsLiked(found);
-      })
-      .catch(() => {
-        if (active) setIsLiked(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [currentTrack, session]);
+  const syncMobileProgressBar = (time: number, total: number) => {
+    if (!mobileProgressBarRef.current) return;
+    const ratio = total > 0 ? Math.min(1, Math.max(0, time / total)) : 0;
+    // Escritura directa al DOM en transform: scaleX() -> 0 Layout, 0 Paint, GPU compositor
+    mobileProgressBarRef.current.style.transform = `scaleX(${ratio})`;
+  };
 
   useEffect(() => {
     setCurrentTime(0);
     setDuration(30);
-  }, [currentTrack?.id]);
+    syncMobileProgressBar(0, 30);
+  }, [trackId]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -97,30 +102,20 @@ export function MusicPlayer() {
     }
   }, [volume, isMuted]);
 
-  const toggleLike = async () => {
+  const handleLikeClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
     if (!currentTrack) return;
-    if (!session) {
-      toast.info('Inicia sesión para guardar canciones en tus favoritos.');
-      return;
-    }
-
-    try {
-      if (isLiked) {
-        await musicApi.unlikeTrack(session.access_token, currentTrack.id);
-        setIsLiked(false);
-      } else {
-        await musicApi.likeTrack(session.access_token, currentTrack);
-        setIsLiked(true);
-      }
-      refreshUserStats();
-    } catch (err: any) {
-      toast.error(err?.message || 'No se pudo actualizar favoritos.');
+    const btn = e.currentTarget;
+    const liked = await toggleTrackLike(currentTrack);
+    if (liked) {
+      triggerHeartPulse(btn);
     }
   };
 
   const handleSeek = (vals: number[]) => {
     const nextTime = vals[0] ?? 0;
     setCurrentTime(nextTime);
+    syncMobileProgressBar(nextTime, duration || 30);
     if (audioRef.current) {
       audioRef.current.currentTime = nextTime;
     }
@@ -146,146 +141,92 @@ export function MusicPlayer() {
     'Artista';
 
   return (
-    <footer
-      aria-label="Reproductor de música"
-      className="fixed bottom-0 left-0 right-0 surface-panel border-t border-border z-50"
-    >
-      <audio
-        ref={audioRef}
-        src={currentTrack.preview_url || ''}
-        onTimeUpdate={() => {
-          if (audioRef.current) {
-            setCurrentTime(audioRef.current.currentTime);
-          }
-        }}
-        onLoadedMetadata={() => {
-          if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
-            setDuration(audioRef.current.duration);
-          }
-        }}
-        onEnded={handleEnded}
-      />
+    <>
+      <footer
+        aria-label="Reproductor de música"
+        className="fixed bottom-0 left-0 right-0 surface-panel border-t border-border z-50"
+      >
+        <audio
+          ref={audioRef}
+          src={currentTrack.preview_url || ''}
+          onTimeUpdate={() => {
+            if (audioRef.current) {
+              const t = audioRef.current.currentTime;
+              const d = Number.isFinite(audioRef.current.duration)
+                ? audioRef.current.duration
+                : duration;
+              setCurrentTime(t);
+              syncMobileProgressBar(t, d);
+            }
+          }}
+          onLoadedMetadata={() => {
+            if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+              const d = audioRef.current.duration;
+              setDuration(d);
+              syncMobileProgressBar(audioRef.current.currentTime, d);
+            }
+          }}
+          onEnded={handleEnded}
+        />
 
-      {/* Vista Móvil */}
-      <div className="md:hidden px-3 py-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            {coverUrl ? (
-              <img
-                src={coverUrl}
-                className="size-11 rounded-lg flex-shrink-0 object-cover border border-border"
-                alt={currentTrack.name}
-              />
-            ) : (
-              <div className="size-11 rounded-lg bg-muted flex-shrink-0" />
-            )}
-            <div className="flex flex-col min-w-0">
-              <span className="text-foreground text-sm font-semibold truncate">
-                {currentTrack.name}
-              </span>
-              <span className="text-muted-foreground text-xs truncate">
-                {artistLabel}
-              </span>
-            </div>
+        {/* Vista Móvil (390px): Barra de progreso composite-only (scaleX) + abrir Now Playing Sheet */}
+        <div className="md:hidden relative">
+          <div className="h-[2px] w-full bg-muted overflow-hidden" aria-hidden="true">
+            <div
+              ref={mobileProgressBarRef}
+              className="h-full w-full bg-primary origin-left"
+              style={{ transform: 'scaleX(0)' }}
+            />
           </div>
 
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-              onClick={toggleLike}
-              className={isLiked ? 'text-primary' : 'text-muted-foreground'}
+          <div className="px-3 py-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileSheetOpen(true)}
+              aria-label="Abrir controles completos de reproducción"
+              className="flex items-center gap-3 flex-1 min-w-0 text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg p-0.5"
             >
-              <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
-            </Button>
-            <Button
-              size="icon"
-              aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
-              onClick={togglePlay}
-              disabled={!currentTrack.preview_url}
-              className="rounded-full size-10 bg-primary text-primary-foreground"
-            >
-              {isPlaying ? (
-                <Pause className="size-5 fill-current" />
+              {coverUrl ? (
+                <img
+                  src={coverUrl}
+                  className="size-11 rounded-lg flex-shrink-0 object-cover border border-border"
+                  alt={currentTrack.name}
+                />
               ) : (
-                <Play className="size-5 fill-current ml-0.5" />
+                <div className="size-11 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                  <Disc3 className="size-5 text-muted-foreground" />
+                </div>
               )}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Vista Escritorio */}
-      <div className="hidden md:block px-6 py-3">
-        <div className="max-w-screen-2xl mx-auto grid grid-cols-[minmax(240px,1fr)_minmax(340px,1.5fr)_minmax(180px,1fr)] items-center gap-6">
-          {/* Canción actual */}
-          <div className="flex items-center gap-3.5 min-w-0">
-            {coverUrl ? (
-              <img
-                src={coverUrl}
-                className="size-14 rounded-lg flex-shrink-0 object-cover border border-border"
-                alt={currentTrack.name}
-              />
-            ) : (
-              <div className="size-14 rounded-lg bg-muted flex-shrink-0" />
-            )}
-            <div className="flex flex-col min-w-0">
-              <span className="text-foreground font-semibold text-sm truncate">
-                {currentTrack.name}
-              </span>
-              <span className="text-muted-foreground text-xs truncate">
-                {artistLabel}
-              </span>
-              {!currentTrack.preview_url && (
-                <span className="text-destructive text-xs font-medium mt-0.5">
-                  Vista previa no disponible
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="text-foreground text-sm font-semibold truncate">
+                  {currentTrack.name}
                 </span>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-              className={`shrink-0 ${
-                isLiked ? 'text-primary' : 'text-muted-foreground'
-              }`}
-              onClick={toggleLike}
-            >
-              <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
-            </Button>
-          </div>
+                <span className="text-muted-foreground text-xs truncate">
+                  {artistLabel}
+                </span>
+              </div>
+              <ChevronUp className="size-4 text-muted-foreground shrink-0" />
+            </button>
 
-          {/* Controles centrales */}
-          <div className="flex flex-col items-center gap-1.5 w-full max-w-xl justify-self-center">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-0.5 shrink-0">
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Reproducción aleatoria"
-                aria-pressed={isShuffle}
-                onClick={toggleShuffle}
-                className={`size-9 ${
-                  isShuffle ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                aria-pressed={isLiked}
+                onClick={handleLikeClick}
+                className={`size-10 ${
+                  isLiked ? 'text-primary' : 'text-muted-foreground'
                 }`}
               >
-                <Shuffle className="size-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Canción anterior"
-                onClick={playPrevious}
-                className="size-9 text-foreground"
-              >
-                <SkipBack className="size-5" />
+                <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
               </Button>
               <Button
                 size="icon"
                 aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
                 onClick={togglePlay}
                 disabled={!currentTrack.preview_url}
-                className="size-11 rounded-full bg-primary text-primary-foreground shadow-sm"
+                className="rounded-full size-10 bg-primary text-primary-foreground"
               >
                 {isPlaying ? (
                   <Pause className="size-5 fill-current" />
@@ -298,9 +239,336 @@ export function MusicPlayer() {
                 size="icon"
                 aria-label="Siguiente canción"
                 onClick={playNext}
-                className="size-9 text-foreground"
+                className="size-10 text-foreground"
               >
                 <SkipForward className="size-5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Vista Escritorio con Tooltips skipDelayDuration */}
+        <TooltipProvider delayDuration={400} skipDelayDuration={300}>
+          <div className="hidden md:block px-6 py-3">
+            <div className="max-w-screen-2xl mx-auto grid grid-cols-[minmax(240px,1fr)_minmax(340px,1.5fr)_minmax(180px,1fr)] items-center gap-6">
+              {/* Canción actual */}
+              <div className="flex items-center gap-3 min-w-0">
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    className="size-14 rounded-lg flex-shrink-0 object-cover border border-border"
+                    alt={currentTrack.name}
+                  />
+                ) : (
+                  <div className="size-14 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                    <Disc3 className="size-6 text-muted-foreground" />
+                  </div>
+                )}
+                <div className="flex flex-col min-w-0">
+                  <span className="text-foreground font-semibold text-sm truncate">
+                    {currentTrack.name}
+                  </span>
+                  <span className="text-muted-foreground text-xs truncate">
+                    {artistLabel}
+                  </span>
+                  {!currentTrack.preview_url && (
+                    <span className="text-destructive text-xs font-medium mt-0.5">
+                      Vista previa no disponible
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={
+                          isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'
+                        }
+                        aria-pressed={isLiked}
+                        className={`size-9 ${
+                          isLiked ? 'text-primary' : 'text-muted-foreground'
+                        }`}
+                        onClick={handleLikeClick}
+                      >
+                        <Heart
+                          className={`size-5 ${isLiked ? 'fill-current' : ''}`}
+                        />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isLiked ? 'Quitar de favoritos' : 'Guardar en favoritos'}
+                    </TooltipContent>
+                  </Tooltip>
+
+                  <AddToPlaylistPopover track={currentTrack} />
+                </div>
+              </div>
+
+              {/* Controles centrales */}
+              <div className="flex flex-col items-center gap-1 w-full max-w-xl justify-self-center">
+                <div className="flex items-center gap-2.5">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Reproducción aleatoria"
+                        aria-pressed={isShuffle}
+                        onClick={toggleShuffle}
+                        className={`size-9 ${
+                          isShuffle
+                            ? 'text-primary bg-primary/10'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
+                        <Shuffle className="size-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Aleatorio</TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Canción anterior"
+                        onClick={playPrevious}
+                        className="size-9 text-foreground"
+                      >
+                        <SkipBack className="size-5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Anterior</TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+                        onClick={togglePlay}
+                        disabled={!currentTrack.preview_url}
+                        className="size-11 rounded-full bg-primary text-primary-foreground shadow-sm"
+                      >
+                        {isPlaying ? (
+                          <Pause className="size-5 fill-current" />
+                        ) : (
+                          <Play className="size-5 fill-current ml-0.5" />
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isPlaying ? 'Pausar (Espacio)' : 'Reproducir (Espacio)'}
+                    </TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Siguiente canción"
+                        onClick={playNext}
+                        className="size-9 text-foreground"
+                      >
+                        <SkipForward className="size-5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Siguiente</TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Repetir canción"
+                        aria-pressed={isRepeat}
+                        onClick={toggleRepeat}
+                        className={`size-9 ${
+                          isRepeat
+                            ? 'text-primary bg-primary/10'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
+                        <Repeat className="size-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Repetir pista</TooltipContent>
+                  </Tooltip>
+                </div>
+
+                <div className="w-full flex items-center gap-3">
+                  <span className="text-xs text-muted-foreground tabular-nums w-9 text-right">
+                    {formatSeconds(currentTime)}
+                  </span>
+                  <Slider
+                    aria-label="Progreso de la canción"
+                    value={[Math.min(currentTime, duration || 30)]}
+                    max={duration || 30}
+                    step={0.25}
+                    onValueChange={handleSeek}
+                    className="flex-1"
+                  />
+                  <span className="text-xs text-muted-foreground tabular-nums w-9">
+                    {formatSeconds(duration)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Control de volumen */}
+              <div className="flex items-center gap-2 justify-end">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={isMuted ? 'Activar sonido' : 'Silenciar'}
+                      onClick={toggleMute}
+                      className="size-9 text-muted-foreground"
+                    >
+                      {isMuted || volume === 0 ? (
+                        <VolumeX className="size-5" />
+                      ) : (
+                        <Volume2 className="size-5" />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isMuted ? 'Activar sonido (M)' : 'Silenciar (M)'}
+                  </TooltipContent>
+                </Tooltip>
+
+                <Slider
+                  aria-label="Volumen"
+                  value={[isMuted ? 0 : Math.round(volume * 100)]}
+                  onValueChange={(vals: number[]) => {
+                    setIsMuted(false);
+                    setVolume((vals[0] ?? 75) / 100);
+                  }}
+                  max={100}
+                  step={1}
+                  className="w-28"
+                />
+              </div>
+            </div>
+          </div>
+        </TooltipProvider>
+      </footer>
+
+      {/* Now Playing Bottom Sheet arrastrable con Vaul para Móvil */}
+      <Drawer open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
+        <DrawerContent className="md:hidden px-6 pb-8 pt-2">
+          <DrawerHeader className="px-0 text-left">
+            <DrawerTitle className="sr-only">{currentTrack.name}</DrawerTitle>
+            <DrawerDescription className="sr-only">
+              Controles de reproducción para {currentTrack.name}
+            </DrawerDescription>
+          </DrawerHeader>
+
+          <div className="space-y-6">
+            <div className="aspect-square max-w-[260px] mx-auto rounded-2xl overflow-hidden border border-border bg-muted shadow-lg">
+              {coverUrl ? (
+                <img
+                  src={coverUrl}
+                  alt={currentTrack.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Disc3 className="size-16 text-muted-foreground" />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-xl font-bold text-foreground truncate">
+                  {currentTrack.name}
+                </h3>
+                <p className="text-sm text-muted-foreground truncate">
+                  {artistLabel}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={isLiked ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                  onClick={handleLikeClick}
+                  className={`size-11 ${
+                    isLiked ? 'text-primary' : 'text-muted-foreground'
+                  }`}
+                >
+                  <Heart className={`size-5 ${isLiked ? 'fill-current' : ''}`} />
+                </Button>
+                <AddToPlaylistPopover track={currentTrack} className="size-11" />
+              </div>
+            </div>
+
+            {/* Seek bar móvil */}
+            <div className="space-y-1">
+              <Slider
+                aria-label="Progreso de la canción"
+                value={[Math.min(currentTime, duration || 30)]}
+                max={duration || 30}
+                step={0.25}
+                onValueChange={handleSeek}
+              />
+              <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+                <span>{formatSeconds(currentTime)}</span>
+                <span>{formatSeconds(duration)}</span>
+              </div>
+            </div>
+
+            {/* Controles completos táctiles (>= 44x44px) */}
+            <div className="flex items-center justify-between px-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Reproducción aleatoria"
+                aria-pressed={isShuffle}
+                onClick={toggleShuffle}
+                className={`size-11 ${
+                  isShuffle ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                }`}
+              >
+                <Shuffle className="size-5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Canción anterior"
+                onClick={playPrevious}
+                className="size-11 text-foreground"
+              >
+                <SkipBack className="size-6" />
+              </Button>
+              <Button
+                size="icon"
+                aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+                onClick={togglePlay}
+                disabled={!currentTrack.preview_url}
+                className="size-14 rounded-full bg-primary text-primary-foreground shadow-md"
+              >
+                {isPlaying ? (
+                  <Pause className="size-6 fill-current" />
+                ) : (
+                  <Play className="size-6 fill-current ml-0.5" />
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Siguiente canción"
+                onClick={playNext}
+                className="size-11 text-foreground"
+              >
+                <SkipForward className="size-6" />
               </Button>
               <Button
                 variant="ghost"
@@ -308,61 +576,16 @@ export function MusicPlayer() {
                 aria-label="Repetir canción"
                 aria-pressed={isRepeat}
                 onClick={toggleRepeat}
-                className={`size-9 ${
+                className={`size-11 ${
                   isRepeat ? 'text-primary bg-primary/10' : 'text-muted-foreground'
                 }`}
               >
-                <Repeat className="size-4" />
+                <Repeat className="size-5" />
               </Button>
             </div>
-
-            <div className="w-full flex items-center gap-3">
-              <span className="text-xs text-muted-foreground tabular-nums w-9 text-right">
-                {formatSeconds(currentTime)}
-              </span>
-              <Slider
-                aria-label="Progreso de la canción"
-                value={[Math.min(currentTime, duration || 30)]}
-                max={duration || 30}
-                step={0.25}
-                onValueChange={handleSeek}
-                className="flex-1"
-              />
-              <span className="text-xs text-muted-foreground tabular-nums w-9">
-                {formatSeconds(duration)}
-              </span>
-            </div>
           </div>
-
-          {/* Control de volumen */}
-          <div className="flex items-center gap-2.5 justify-end">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={isMuted ? 'Activar sonido' : 'Silenciar'}
-              onClick={() => setIsMuted((prev) => !prev)}
-              className="size-9 text-muted-foreground"
-            >
-              {isMuted || volume === 0 ? (
-                <VolumeX className="size-5" />
-              ) : (
-                <Volume2 className="size-5" />
-              )}
-            </Button>
-            <Slider
-              aria-label="Volumen"
-              value={[isMuted ? 0 : Math.round(volume * 100)]}
-              onValueChange={(vals: number[]) => {
-                setIsMuted(false);
-                setVolume((vals[0] ?? 75) / 100);
-              }}
-              max={100}
-              step={1}
-              className="w-28"
-            />
-          </div>
-        </div>
-      </div>
-    </footer>
+        </DrawerContent>
+      </Drawer>
+    </>
   );
 }

@@ -8,17 +8,32 @@ import {
   RefreshCw,
   Save,
 } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
+import { useMusic } from '../store/musicStore';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
+function isValidOptionalUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function ProfileView() {
-  const { user, stats, updateUserProfile, refreshUserStats } = useAuth();
+  const { user, updateUserProfile, refreshUserStats } = useAuth();
+  const { likedTracks, playlists } = useMusic();
+
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
 
   const [displayName, setDisplayName] = useState(
     user?.user_metadata?.full_name || user?.user_metadata?.name || ''
@@ -40,6 +55,7 @@ export function ProfileView() {
     user.user_metadata?.full_name ||
     user.user_metadata?.name ||
     user.email.split('@')[0];
+  const currentAvatar = user.user_metadata?.avatar_url || '';
   const initial = currentName ? currentName[0].toUpperCase() : 'U';
 
   const joinDate = new Date(user.created_at || Date.now()).toLocaleDateString(
@@ -51,7 +67,21 @@ export function ProfileView() {
     }
   );
 
-  const handleSave = async () => {
+  const hasChanges =
+    displayName.trim() !== currentName || avatarUrl.trim() !== currentAvatar;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!displayName.trim()) {
+      toast.error('El nombre visible no puede quedar vacío.');
+      return;
+    }
+    if (!isValidOptionalUrl(avatarUrl)) {
+      setUrlError('Ingresa una URL válida que empiece con https:// o déjala vacía.');
+      return;
+    }
+
+    setUrlError(null);
     setLoading(true);
     try {
       await updateUserProfile({
@@ -69,11 +99,15 @@ export function ProfileView() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 md:px-8 py-8 space-y-8">
-      {/* Cabecera de identidad */}
+      {/* Cabecera de identidad (sin exponer UUID técnicos) */}
       <section className="card-surface p-6 sm:p-8 flex flex-col sm:flex-row items-center sm:items-start gap-6">
         <Avatar className="size-24 sm:size-28 border-2 border-border shrink-0">
           <AvatarImage
-            src={isEditing ? avatarUrl : user.user_metadata?.avatar_url}
+            src={
+              isEditing && isValidOptionalUrl(avatarUrl)
+                ? avatarUrl
+                : currentAvatar
+            }
             alt={currentName}
             className="object-cover"
           />
@@ -82,16 +116,13 @@ export function ProfileView() {
           </AvatarFallback>
         </Avatar>
 
-        <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+        <div className="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-foreground truncate">
             {currentName}
           </h1>
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-2.5 py-1 font-mono text-secondary-foreground">
-              ID: {user.id.slice(0, 8)}
-            </span>
-            <span>Miembro desde {joinDate}</span>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Miembro desde {joinDate}
+          </p>
         </div>
 
         {!isEditing && (
@@ -100,7 +131,8 @@ export function ProfileView() {
             size="sm"
             onClick={() => {
               setDisplayName(currentName);
-              setAvatarUrl(user.user_metadata?.avatar_url || '');
+              setAvatarUrl(currentAvatar);
+              setUrlError(null);
               setIsEditing(true);
             }}
           >
@@ -110,9 +142,18 @@ export function ProfileView() {
         )}
       </section>
 
-      {/* Formulario de edición cuando está activo */}
+      {/* Formulario real con soporte Enter para guardar y Escape para cancelar */}
       {isEditing && (
-        <section className="card-surface p-6 space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !loading) {
+              setIsEditing(false);
+            }
+          }}
+          className="card-surface p-6 space-y-4"
+          noValidate
+        >
           <h2 className="font-display text-lg font-bold text-foreground">
             Editar información pública
           </h2>
@@ -130,6 +171,7 @@ export function ProfileView() {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Tu nombre o alias"
+                required
               />
             </div>
 
@@ -143,8 +185,13 @@ export function ProfileView() {
               <div className="flex gap-2">
                 <Input
                   id={avatarId}
+                  type="url"
+                  aria-invalid={!!urlError}
                   value={avatarUrl}
-                  onChange={(e) => setAvatarUrl(e.target.value)}
+                  onChange={(e) => {
+                    setAvatarUrl(e.target.value);
+                    if (urlError) setUrlError(null);
+                  }}
                   placeholder="https://..."
                   className="font-mono text-xs"
                 />
@@ -154,29 +201,37 @@ export function ProfileView() {
                   size="icon"
                   aria-label="Generar avatar aleatorio"
                   title="Generar avatar aleatorio"
-                  onClick={() =>
+                  onClick={() => {
+                    setUrlError(null);
                     setAvatarUrl(
                       `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()
                         .toString(36)
                         .slice(2, 9)}`
-                    )
-                  }
+                    );
+                  }}
                 >
                   <RefreshCw className="size-4" />
                 </Button>
               </div>
+              {urlError && (
+                <p className="text-xs text-destructive">{urlError}</p>
+              )}
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button
+              type="button"
               variant="ghost"
               onClick={() => setIsEditing(false)}
               disabled={loading}
             >
               Cancelar
             </Button>
-            <Button onClick={handleSave} disabled={loading}>
+            <Button
+              type="submit"
+              disabled={loading || !displayName.trim() || !hasChanges}
+            >
               {loading ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
@@ -185,10 +240,10 @@ export function ProfileView() {
               Guardar cambios
             </Button>
           </div>
-        </section>
+        </form>
       )}
 
-      {/* Datos y métricas reales conectadas a PostgreSQL */}
+      {/* Datos y métricas sincronizadas en vivo */}
       <div className="grid gap-6 md:grid-cols-2">
         <section className="card-surface p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-foreground">
@@ -222,7 +277,7 @@ export function ProfileView() {
             <div className="rounded-xl bg-secondary/50 border border-border p-4 flex flex-col gap-1">
               <Heart className="size-5 text-primary mb-1" />
               <span className="text-2xl font-bold text-foreground tabular-nums">
-                {stats.liked_tracks}
+                {likedTracks.length}
               </span>
               <span className="text-xs text-muted-foreground">
                 Canciones favoritas
@@ -231,7 +286,7 @@ export function ProfileView() {
             <div className="rounded-xl bg-secondary/50 border border-border p-4 flex flex-col gap-1">
               <ListMusic className="size-5 text-primary mb-1" />
               <span className="text-2xl font-bold text-foreground tabular-nums">
-                {stats.playlists}
+                {playlists.length}
               </span>
               <span className="text-xs text-muted-foreground">
                 Playlists creadas
