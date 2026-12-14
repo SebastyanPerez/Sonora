@@ -1,7 +1,13 @@
+import { useQuery } from '@tanstack/react-query';
 import { Disc3, Heart, Loader2, Pause, Play, RefreshCw, Search, X } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { musicApi } from '../api/client';
-import { getCanonicalTrackId, Track, useMusic } from '../store/musicStore';
+import {
+  getCanonicalTrackId,
+  Track,
+  useMusic,
+  usePlayerStore,
+} from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -21,76 +27,47 @@ const GENRE_CATEGORIES = [
 export function SearchView() {
   const [query, setQuery] = useState('');
   const [activeTerm, setActiveTerm] = useState('');
-  const [results, setResults] = useState<Track[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const {
-    currentTrack,
-    isPlaying,
-    likedIds,
-    playTrack,
-    togglePlay,
-    toggleTrackLike,
-  } = useMusic();
+  const { likedIds, toggleTrackLike } = useMusic();
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
 
-  const executeSearch = useCallback(async (term: string) => {
-    const clean = term.trim();
-    if (!clean) {
-      abortRef.current?.abort();
-      setActiveTerm('');
-      setResults([]);
-      setError(null);
-      setIsLoading(false);
-      return;
-    }
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setActiveTerm(clean);
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const data = await musicApi.search(clean, controller.signal);
-      if (!controller.signal.aborted) {
-        setResults(data.tracks?.items || []);
-      }
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
-        setError(err?.message || 'No se pudo completar la búsqueda.');
-        setResults([]);
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
-
-  // Búsqueda en vivo con debounce de 300ms al escribir
+  // Debounce 280ms hacia React Query (cancela peticiones obsoletas con AbortSignal y cachea resultados)
   useEffect(() => {
     const clean = query.trim();
     if (!clean) {
-      executeSearch('');
+      setActiveTerm('');
       return;
     }
 
     const timer = window.setTimeout(() => {
-      executeSearch(clean);
-    }, 300);
+      setActiveTerm(clean);
+    }, 280);
 
     return () => window.clearTimeout(timer);
-  }, [query, executeSearch]);
+  }, [query]);
 
-  useEffect(() => {
-    return () => abortRef.current?.abort();
-  }, []);
+  const searchQuery = useQuery({
+    queryKey: ['search', activeTerm.toLowerCase()],
+    queryFn: ({ signal }) => musicApi.search(activeTerm, signal),
+    enabled: activeTerm.length > 0,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const results: Track[] = searchQuery.data?.tracks?.items || [];
+  const isLoading = Boolean(activeTerm) && searchQuery.isFetching;
+  const error = (searchQuery.error as Error | null)?.message || null;
+
+  const executeSearch = (term: string) => {
+    const clean = term.trim();
+    setActiveTerm(clean);
+    if (clean && clean.toLowerCase() === activeTerm.toLowerCase()) {
+      searchQuery.refetch();
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,13 +76,13 @@ export function SearchView() {
 
   const handleClear = () => {
     setQuery('');
-    executeSearch('');
+    setActiveTerm('');
     inputRef.current?.focus();
   };
 
   const handleGenreClick = (genre: { name: string; query: string }) => {
     setQuery(genre.name);
-    executeSearch(genre.query);
+    setActiveTerm(genre.query);
   };
 
   const handlePlay = (track: Track) => {

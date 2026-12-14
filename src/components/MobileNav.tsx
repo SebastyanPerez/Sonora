@@ -1,6 +1,6 @@
 import { Home, Library, LogIn, Search, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useMusic } from '../store/musicStore';
+import { usePlayerStore } from '../store/playerStore';
 import { LoginModal } from './auth/LoginModal';
 
 interface MobileNavProps {
@@ -9,7 +9,7 @@ interface MobileNavProps {
 }
 
 export function MobileNav({ currentView, onNavigate }: MobileNavProps) {
-  const { currentTrack } = useMusic();
+  const hasActiveTrack = usePlayerStore((s) => Boolean(s.currentTrack));
   const { user } = useAuth();
 
   const navItems = [
@@ -21,7 +21,7 @@ export function MobileNav({ currentView, onNavigate }: MobileNavProps) {
   return (
     <div
       className={`md:hidden fixed bottom-3 left-3 right-3 z-40 transition-transform duration-200 ease-[var(--ease-out)] ${
-        currentTrack ? '-translate-y-[68px]' : 'translate-y-0'
+        hasActiveTrack ? '-translate-y-[68px]' : 'translate-y-0'
       }`}
     >
       <nav

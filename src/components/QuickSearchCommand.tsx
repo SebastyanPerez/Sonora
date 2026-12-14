@@ -14,7 +14,11 @@ import {
 import { useEffect, useState } from 'react';
 import { musicApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import { getCanonicalTrackId, Track, useMusic } from '../store/musicStore';
+import {
+  getCanonicalTrackId,
+  Track,
+  usePlayerStore,
+} from '../store/playerStore';
 import {
   CommandDialog,
   CommandEmpty,
@@ -38,14 +42,12 @@ export function QuickSearchCommand({
   onNavigate,
 }: QuickSearchCommandProps) {
   const { user } = useAuth();
-  const {
-    currentTrack,
-    isPlaying,
-    isMuted,
-    playTrack,
-    togglePlay,
-    toggleMute,
-  } = useMusic();
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const isMuted = usePlayerStore((s) => s.isMuted);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const toggleMute = usePlayerStore((s) => s.toggleMute);
 
   const [query, setQuery] = useState('');
   const [tracks, setTracks] = useState<Track[]>([]);

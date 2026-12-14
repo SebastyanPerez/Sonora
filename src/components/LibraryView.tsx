@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getCanonicalTrackId, Track, useMusic } from '../store/musicStore';
+import {
+  getCanonicalTrackId,
+  Track,
+  useMusic,
+  usePlayerStore,
+} from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { CURATED_COLLECTIONS } from './Sidebar';
 import { LoginModal } from './auth/LoginModal';
@@ -34,19 +39,20 @@ export function LibraryView({
 }: LibraryViewProps) {
   const { session } = useAuth();
   const {
-    currentTrack,
-    isPlaying,
     likedTracks,
     playlists,
     libraryLoading,
     libraryError,
     refreshLibrary,
-    playTrack,
-    togglePlay,
     toggleTrackLike,
     createUserPlaylist,
     deleteUserPlaylistWithUndo,
   } = useMusic();
+
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
 
   const [activeTab, setActiveTab] = useState<string>(
     initialCreating ? 'playlists' : 'favorites'

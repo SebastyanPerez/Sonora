@@ -15,7 +15,7 @@ import { UserMenu } from './components/auth/UserMenu';
 import { RealityBreach } from './components/effects/RealityBreach';
 import { Toaster } from './components/ui/sonner';
 import { useAuth } from './contexts/AuthContext';
-import { MusicProvider, useMusic } from './store/musicStore';
+import { MusicProvider, usePlayerStore } from './store/musicStore';
 
 function readViewFromHash(): string {
   if (typeof window === 'undefined') return 'home';
@@ -36,7 +36,9 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 function AppShell() {
   const { user, isLoading: authLoading, isBreaching, triggerBreach } = useAuth();
-  const { currentTrack, togglePlay, toggleMute } = useMusic();
+  const hasActiveTrack = usePlayerStore((s) => Boolean(s.currentTrack));
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const toggleMute = usePlayerStore((s) => s.toggleMute);
 
   const [currentView, setCurrentView] = useState<string>(readViewFromHash);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
@@ -93,7 +95,7 @@ function AppShell() {
 
       if (
         e.code === 'Space' &&
-        currentTrack &&
+        hasActiveTrack &&
         !(e.target instanceof HTMLButtonElement) &&
         !(e.target instanceof HTMLAnchorElement)
       ) {
@@ -107,7 +109,7 @@ function AppShell() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        currentTrack
+        hasActiveTrack
       ) {
         e.preventDefault();
         toggleMute();
@@ -116,7 +118,7 @@ function AppShell() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentTrack, togglePlay, toggleMute]);
+  }, [hasActiveTrack, togglePlay, toggleMute]);
 
   const renderView = () => {
     if (currentView === 'home') {

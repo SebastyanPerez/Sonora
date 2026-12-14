@@ -12,7 +12,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import { getCanonicalTrackId, useMusic } from '../store/musicStore';
+import {
+  getCanonicalTrackId,
+  useMusic,
+  usePlayerStore,
+} from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { Button } from './ui/button';
 import {
@@ -40,25 +44,22 @@ function formatSeconds(sec: number): string {
 }
 
 export function MusicPlayer() {
-  const {
-    currentTrack,
-    isPlaying,
-    volume,
-    isMuted,
-    isShuffle,
-    isRepeat,
-    likedIds,
-    togglePlay,
-    setIsPlaying,
-    setVolume,
-    setIsMuted,
-    toggleMute,
-    playNext,
-    playPrevious,
-    toggleShuffle,
-    toggleRepeat,
-    toggleTrackLike,
-  } = useMusic();
+  const { likedIds, toggleTrackLike } = useMusic();
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const volume = usePlayerStore((s) => s.volume);
+  const isMuted = usePlayerStore((s) => s.isMuted);
+  const isShuffle = usePlayerStore((s) => s.isShuffle);
+  const isRepeat = usePlayerStore((s) => s.isRepeat);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
+  const setVolume = usePlayerStore((s) => s.setVolume);
+  const setIsMuted = usePlayerStore((s) => s.setIsMuted);
+  const toggleMute = usePlayerStore((s) => s.toggleMute);
+  const playNext = usePlayerStore((s) => s.playNext);
+  const playPrevious = usePlayerStore((s) => s.playPrevious);
+  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
+  const toggleRepeat = usePlayerStore((s) => s.toggleRepeat);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mobileProgressBarRef = useRef<HTMLDivElement | null>(null);

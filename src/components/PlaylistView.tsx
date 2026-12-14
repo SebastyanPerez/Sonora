@@ -11,7 +11,12 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { musicApi, UserPlaylist } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import { getCanonicalTrackId, Track, useMusic } from '../store/musicStore';
+import {
+  getCanonicalTrackId,
+  Track,
+  useMusic,
+  usePlayerStore,
+} from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Button } from './ui/button';
@@ -84,15 +89,15 @@ export function PlaylistView({
 }: PlaylistViewProps) {
   const { session } = useAuth();
   const {
-    currentTrack,
-    isPlaying,
     likedTracks,
     likedIds,
     libraryLoading,
-    playTrack,
-    togglePlay,
     toggleTrackLike,
   } = useMusic();
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
 
   const isFavoritesView =
     !playlistId &&

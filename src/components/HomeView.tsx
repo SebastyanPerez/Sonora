@@ -1,8 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import { Compass, Disc3, Heart, Pause, Play, RefreshCw } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useMemo } from 'react';
 import { musicApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import { getCanonicalTrackId, Track, useMusic } from '../store/musicStore';
+import {
+  getCanonicalTrackId,
+  Track,
+  useMusic,
+  usePlayerStore,
+} from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { CURATED_COLLECTIONS } from './Sidebar';
 import { LoginModal } from './auth/LoginModal';
@@ -27,42 +33,34 @@ function TrackCardSkeleton() {
 
 export function HomeView({ onNavigate }: HomeViewProps) {
   const { user, preferences, isLoading: authLoading } = useAuth();
-  const {
-    currentTrack,
-    isPlaying,
-    likedTracks,
-    likedIds,
-    playTrack,
-    togglePlay,
-    toggleTrackLike,
-  } = useMusic();
+  const { likedTracks, likedIds, toggleTrackLike } = useMusic();
 
-  const [recommendations, setRecommendations] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
 
-  const loadContent = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const genres =
-        user && preferences?.favorite_genres?.length
-          ? preferences.favorite_genres
-          : [];
-      const recs = await musicApi.getRecommendations(genres);
-      setRecommendations(recs.tracks || []);
-    } catch (err: any) {
-      setError(err?.message || 'No pudimos cargar las canciones recomendadas.');
-      setRecommendations([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [user, preferences]);
+  const genres = useMemo(
+    () =>
+      user && preferences?.favorite_genres?.length
+        ? preferences.favorite_genres
+        : [],
+    [user, preferences?.favorite_genres]
+  );
 
-  useEffect(() => {
-    if (authLoading) return;
-    loadContent();
-  }, [authLoading, loadContent]);
+  const recsQuery = useQuery({
+    queryKey: ['recommendations', genres.slice().sort().join(',')],
+    queryFn: () => musicApi.getRecommendations(genres),
+    enabled: !authLoading,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const recommendations: Track[] = recsQuery.data?.tracks || [];
+  const loading = recsQuery.isLoading;
+  const error = (recsQuery.error as Error | null)?.message || null;
+  const loadContent = () => {
+    recsQuery.refetch();
+  };
 
   const handleTrackPress = (track: Track, list: Track[]) => {
     const id = getCanonicalTrackId(track);
