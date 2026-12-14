@@ -1,15 +1,21 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Check,
   Clock,
   Disc3,
   Heart,
   ListMusic,
+  Loader2,
   Pause,
+  Pencil,
   Play,
   RefreshCw,
+  Trash2,
+  X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
-import { musicApi, UserPlaylist } from '../api/client';
+import React, { useEffect, useState } from 'react';
+import { musicApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import {
   getCanonicalTrackId,
@@ -20,6 +26,7 @@ import {
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 import { EqualizerBars, triggerHeartPulse } from './ui/motion-primitives';
 
 interface PlaylistViewProps {
@@ -88,12 +95,17 @@ export function PlaylistView({
   onNavigate,
 }: PlaylistViewProps) {
   const { session } = useAuth();
+  const token = session?.access_token;
+
   const {
     likedTracks,
     likedIds,
     libraryLoading,
     toggleTrackLike,
+    updateUserPlaylist,
+    removeTrackFromUserPlaylistWithUndo,
   } = useMusic();
+
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -103,11 +115,6 @@ export function PlaylistView({
     !playlistId &&
     (playlistName === 'favorites' || playlistName === 'Mis favoritas');
 
-  const [userPlaylist, setUserPlaylist] = useState<UserPlaylist | null>(null);
-  const [remoteTracks, setRemoteTracks] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(!isFavoritesView);
-  const [error, setError] = useState<string | null>(null);
-
   const meta = COLLECTION_META[playlistName] || {
     title: playlistName,
     image:
@@ -116,50 +123,81 @@ export function PlaylistView({
     searchQuery: playlistName,
   };
 
-  const loadRemote = useCallback(async () => {
-    if (isFavoritesView) return;
+  // Query en caché para playlist personal por ID
+  const userPlaylistQuery = useQuery({
+    queryKey: ['playlist-detail', playlistId, token],
+    queryFn: () => musicApi.getPlaylistDetail(playlistId!, token!),
+    enabled: Boolean(playlistId && token),
+    staleTime: 5 * 60 * 1000,
+  });
 
-    setLoading(true);
-    setError(null);
-    try {
-      if (playlistId) {
-        if (!session?.access_token) {
-          setError('Inicia sesión para ver el contenido de esta playlist.');
-          setRemoteTracks([]);
-          return;
-        }
-        const detail = await musicApi.getPlaylistDetail(
-          playlistId,
-          session.access_token
-        );
-        setUserPlaylist(detail);
-        setRemoteTracks(Array.isArray(detail.tracks) ? detail.tracks : []);
-      } else {
-        const res = await musicApi.search(meta.searchQuery || playlistName);
-        setUserPlaylist(null);
-        setRemoteTracks(res.tracks?.items || []);
-      }
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo cargar la lista de canciones.');
-      setRemoteTracks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [isFavoritesView, playlistId, session?.access_token, meta.searchQuery, playlistName]);
+  // Query en caché para colecciones editoriales
+  const collectionQuery = useQuery({
+    queryKey: ['collection', playlistName],
+    queryFn: async () => {
+      const res = await musicApi.search(meta.searchQuery || playlistName);
+      return (res.tracks?.items || []) as Track[];
+    },
+    enabled: !isFavoritesView && !playlistId,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const userPlaylist = userPlaylistQuery.data || null;
+
+  // Edición inline de nombre y descripción para playlists personales
+  const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftDesc, setDraftDesc] = useState('');
+  const [savingMeta, setSavingMeta] = useState(false);
 
   useEffect(() => {
-    loadRemote();
-  }, [loadRemote]);
+    setIsEditingMeta(false);
+  }, [playlistId, playlistName]);
 
-  const tracks = isFavoritesView ? likedTracks : remoteTracks;
-  const isBusy = isFavoritesView ? libraryLoading : loading;
+  const tracks: Track[] = isFavoritesView
+    ? likedTracks
+    : playlistId
+    ? ((userPlaylist?.tracks || []) as Track[])
+    : collectionQuery.data || [];
 
-  const title = playlistId
-    ? userPlaylist?.name || 'Playlist'
-    : meta.title;
+  const isBusy = isFavoritesView
+    ? libraryLoading
+    : playlistId
+    ? userPlaylistQuery.isLoading
+    : collectionQuery.isLoading;
+
+  const error = isFavoritesView
+    ? null
+    : playlistId
+    ? !token
+      ? 'Inicia sesión para ver el contenido de esta playlist.'
+      : (userPlaylistQuery.error as Error | null)?.message || null
+    : (collectionQuery.error as Error | null)?.message || null;
+
+  const title = playlistId ? userPlaylist?.name || 'Playlist' : meta.title;
   const description = playlistId
     ? userPlaylist?.description || 'Playlist personal'
     : meta.description;
+
+  const handleStartEdit = () => {
+    setDraftName(userPlaylist?.name || '');
+    setDraftDesc(userPlaylist?.description || '');
+    setIsEditingMeta(true);
+  };
+
+  const handleSaveMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!playlistId || !draftName.trim() || savingMeta) return;
+    setSavingMeta(true);
+    const updated = await updateUserPlaylist(playlistId, {
+      name: draftName.trim(),
+      description: draftDesc.trim(),
+    });
+    setSavingMeta(false);
+    if (updated) {
+      setIsEditingMeta(false);
+    }
+  };
 
   const handlePlayAll = () => {
     if (tracks.length === 0) return;
@@ -184,6 +222,14 @@ export function PlaylistView({
     const nowLiked = await toggleTrackLike(track);
     if (nowLiked) {
       triggerHeartPulse(target);
+    }
+  };
+
+  const handleRetry = () => {
+    if (playlistId) {
+      userPlaylistQuery.refetch();
+    } else {
+      collectionQuery.refetch();
     }
   };
 
@@ -215,13 +261,84 @@ export function PlaylistView({
             />
           )}
 
-          <div className="space-y-2 flex-1 min-w-0">
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground truncate">
-              {title}
-            </h1>
-            <p className="text-muted-foreground text-sm max-w-xl">
-              {description}
-            </p>
+          <div className="space-y-2 flex-1 min-w-0 w-full">
+            {playlistId && isEditingMeta ? (
+              <form
+                onSubmit={handleSaveMeta}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !savingMeta) {
+                    setIsEditingMeta(false);
+                  }
+                }}
+                className="space-y-2.5 max-w-lg"
+              >
+                <Input
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="Nombre de la playlist"
+                  aria-label="Nombre de la playlist"
+                  autoFocus
+                  required
+                  className="font-display text-lg font-bold h-10"
+                />
+                <Input
+                  value={draftDesc}
+                  onChange={(e) => setDraftDesc(e.target.value)}
+                  placeholder="Descripción (opcional)"
+                  aria-label="Descripción de la playlist"
+                  className="text-sm h-9"
+                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={savingMeta || !draftName.trim()}
+                  >
+                    {savingMeta ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Check className="size-4" />
+                    )}
+                    Guardar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={savingMeta}
+                    onClick={() => setIsEditingMeta(false)}
+                  >
+                    <X className="size-4" />
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground truncate">
+                    {title}
+                  </h1>
+                  {playlistId && userPlaylist && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Editar nombre y descripción de la playlist"
+                      title="Renombrar playlist"
+                      onClick={handleStartEdit}
+                      className="size-9 text-muted-foreground shrink-0"
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                  )}
+                </div>
+                <p className="text-muted-foreground text-sm max-w-xl">
+                  {description}
+                </p>
+              </>
+            )}
+
             <div className="flex items-center gap-3 pt-1">
               <Button
                 onClick={handlePlayAll}
@@ -239,7 +356,7 @@ export function PlaylistView({
         </div>
       </div>
 
-      {/* Tabla / Lista de pistas con tabular-nums y botones desanidados */}
+      {/* Tabla / Lista de pistas con tabular-nums y acciones hermanas */}
       <div className="px-4 md:px-8 pt-5">
         {isBusy ? (
           <div className="space-y-2">
@@ -253,14 +370,14 @@ export function PlaylistView({
         ) : error ? (
           <div className="p-8 rounded-xl border border-border bg-card text-center space-y-3">
             <p className="text-sm font-medium text-foreground">{error}</p>
-            <Button variant="outline" size="sm" onClick={loadRemote}>
+            <Button variant="outline" size="sm" onClick={handleRetry}>
               <RefreshCw className="size-4" />
               Reintentar
             </Button>
           </div>
         ) : tracks.length > 0 ? (
           <div>
-            <div className="hidden md:grid grid-cols-[2.5rem_1.5fr_1fr_5.5rem_3.5rem] gap-4 px-3 py-2 border-b border-border text-muted-foreground text-xs font-medium">
+            <div className="hidden md:grid grid-cols-[2.5rem_1.5fr_1fr_7.5rem_3.5rem] gap-4 px-3 py-2 border-b border-border text-muted-foreground text-xs font-medium">
               <div className="text-center">#</div>
               <div>Título</div>
               <div>Álbum</div>
@@ -287,7 +404,7 @@ export function PlaylistView({
                 return (
                   <div
                     key={`${trackId}-${index}`}
-                    className={`group grid grid-cols-[1fr_auto_auto] md:grid-cols-[2.5rem_1.5fr_1fr_5.5rem_3.5rem] gap-2 md:gap-4 px-2.5 py-2 items-center rounded-lg transition-colors duration-150 ${
+                    className={`group grid grid-cols-[1fr_auto_auto] md:grid-cols-[2.5rem_1.5fr_1fr_7.5rem_3.5rem] gap-2 md:gap-4 px-2.5 py-2 items-center rounded-lg transition-colors duration-150 ${
                       isCurrent
                         ? 'bg-primary/10'
                         : '[@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/60'
@@ -372,7 +489,24 @@ export function PlaylistView({
                           className={`size-4 ${isLiked ? 'fill-current' : ''}`}
                         />
                       </Button>
-                      <AddToPlaylistPopover track={track} />
+
+                      {playlistId ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Quitar ${track.name} de esta playlist`}
+                          title="Quitar de esta playlist"
+                          className="size-9 text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-destructive"
+                          onClick={() =>
+                            removeTrackFromUserPlaylistWithUndo(playlistId, track)
+                          }
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      ) : (
+                        <AddToPlaylistPopover track={track} />
+                      )}
                     </div>
 
                     <div className="text-xs text-muted-foreground tabular-nums text-right pr-1">
