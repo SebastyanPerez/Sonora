@@ -1,15 +1,19 @@
 import uuid
 from flask import Blueprint, g, jsonify, request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
 from models import Playlist, PlaylistTrack
 from services.db_service import (
     db_error_response,
-    extract_bearer_user_id,
     get_db_session,
-    is_db_ready,
     require_auth,
+)
+from services.validation import (
+    clamp_str,
+    get_json_dict,
+    sanitize_duration_ms,
+    sanitize_http_url,
 )
 
 playlists_bp = Blueprint("playlists", __name__)
@@ -17,38 +21,39 @@ playlists_bp = Blueprint("playlists", __name__)
 
 @playlists_bp.route("", methods=["GET", "POST"])
 @playlists_bp.route("/", methods=["GET", "POST"])
+@require_auth
 def playlists():
     if request.method == "GET":
-        ready, _ = is_db_ready()
-        user_id = extract_bearer_user_id()
-        if not ready or not user_id:
-            return jsonify([]), 200
-
         try:
             with get_db_session() as session:
                 stmt = (
                     select(Playlist)
                     .options(selectinload(Playlist.tracks))
-                    .where(Playlist.user_id == user_id)
+                    .where(Playlist.user_id == g.user_id)
                     .order_by(Playlist.created_at.desc())
                 )
                 rows = session.scalars(stmt).all()
                 return jsonify([row.to_dict() for row in rows]), 200
-        except Exception:
-            return jsonify([]), 200
+        except Exception as exc:
+            return db_error_response(exc)
 
     return _create_playlist()
 
 
-@require_auth
 def _create_playlist():
-    data = request.get_json(silent=True) or {}
-    name = (data.get("name") or "").strip()
-    description = (data.get("description") or "").strip()
-    image_url = (data.get("image_url") or "").strip() or None
+    data = get_json_dict()
+    if data is None:
+        return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+    name = clamp_str(data.get("name"), 150)
+    description = clamp_str(data.get("description"), 1000)
 
     if not name:
         return jsonify({"error": "El nombre de la playlist es obligatorio."}), 400
+
+    ok_img, clean_img = sanitize_http_url(data.get("image_url"), allow_relative_covers=True)
+    if not ok_img:
+        return jsonify({"error": "La URL de portada debe empezar con http:// o https://."}), 400
 
     try:
         with get_db_session() as session:
@@ -56,7 +61,7 @@ def _create_playlist():
                 user_id=g.user_id,
                 name=name,
                 description=description,
-                image_url=image_url,
+                image_url=clean_img or None,
                 is_public=bool(data.get("is_public", False)),
             )
             session.add(playlist)
@@ -88,14 +93,25 @@ def playlist_detail(playlist_id: str):
                 return jsonify(playlist.to_dict(include_tracks=True)), 200
 
             if request.method == "PATCH":
-                data = request.get_json(silent=True) or {}
+                data = get_json_dict()
+                if data is None:
+                    return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
                 if "name" in data:
-                    clean_name = (data.get("name") or "").strip()
+                    clean_name = clamp_str(data.get("name"), 150)
                     if not clean_name:
                         return jsonify({"error": "El nombre de la playlist no puede quedar vacío."}), 400
                     playlist.name = clean_name
                 if "description" in data:
-                    playlist.description = (data.get("description") or "").strip()
+                    playlist.description = clamp_str(data.get("description"), 1000)
+                if "image_url" in data:
+                    ok_img, clean_img = sanitize_http_url(
+                        data.get("image_url"), allow_relative_covers=True
+                    )
+                    if not ok_img:
+                        return jsonify({"error": "La URL de portada debe empezar con http:// o https://."}), 400
+                    playlist.image_url = clean_img or None
+
                 session.flush()
                 return jsonify(playlist.to_dict(include_tracks=True)), 200
 
@@ -113,37 +129,61 @@ def add_track_to_playlist(playlist_id: str):
     except ValueError:
         return jsonify({"error": "ID de playlist inválido."}), 400
 
-    data = request.get_json(silent=True) or {}
-    spotify_id = str(data.get("spotify_id") or data.get("id") or "").strip()
+    data = get_json_dict()
+    if data is None:
+        return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+    raw_id = data.get("spotify_id") if data.get("spotify_id") is not None else data.get("id")
+    spotify_id = clamp_str(str(raw_id) if raw_id is not None else "", 100)
     if not spotify_id:
         return jsonify({"error": "Falta el ID de la canción."}), 400
 
     try:
         with get_db_session() as session:
+            # Bloqueo de fila en la playlist padre para asignar posiciones correlativas sin colisiones
             playlist = session.scalar(
                 select(Playlist)
-                .options(selectinload(Playlist.tracks))
                 .where(Playlist.id == pid, Playlist.user_id == g.user_id)
+                .with_for_update()
             )
             if not playlist:
                 return jsonify({"error": "Playlist no encontrada."}), 404
 
             album = data.get("album") if isinstance(data.get("album"), dict) else {}
             images = album.get("images") if isinstance(album.get("images"), list) else []
-            image_url = data.get("image_url") or (
-                images[0].get("url") if images and isinstance(images[0], dict) else ""
+            fallback_img = (
+                images[0].get("url")
+                if images and isinstance(images[0], dict) and isinstance(images[0].get("url"), str)
+                else ""
             )
+
+            ok_img, clean_img = sanitize_http_url(
+                data.get("image_url") or fallback_img, allow_relative_covers=True
+            )
+            if not ok_img:
+                clean_img = ""
+
+            ok_preview, clean_preview = sanitize_http_url(data.get("preview_url"))
+            if not ok_preview:
+                clean_preview = ""
+
+            max_pos = session.scalar(
+                select(func.coalesce(func.max(PlaylistTrack.position), -1)).where(
+                    PlaylistTrack.playlist_id == playlist.id
+                )
+            )
+            next_position = int(max_pos) + 1 if max_pos is not None else 0
 
             track = PlaylistTrack(
                 playlist_id=playlist.id,
                 spotify_id=spotify_id,
-                name=data.get("name") or "Sin título",
-                artists=data.get("artists") if isinstance(data.get("artists"), list) else [],
+                name=clamp_str(data.get("name"), 255, "Sin título"),
+                artists=(data.get("artists") if isinstance(data.get("artists"), list) else [])[:10],
                 album=album,
-                image_url=image_url,
-                preview_url=data.get("preview_url"),
-                duration_ms=data.get("duration_ms"),
-                position=len(playlist.tracks),
+                image_url=clean_img,
+                preview_url=clean_preview or None,
+                duration_ms=sanitize_duration_ms(data.get("duration_ms")),
+                position=next_position,
             )
             session.add(track)
             session.flush()
@@ -160,9 +200,17 @@ def remove_track_from_playlist(playlist_id: str, track_id: str):
     except ValueError:
         return jsonify({"error": "ID de playlist inválido."}), 400
 
-    clean_track_id = (track_id or "").strip()
+    clean_track_id = clamp_str(track_id, 100)
     if not clean_track_id:
         return jsonify({"error": "ID de canción inválido."}), 400
+
+    raw_row_id = request.args.get("row_id")
+    row_id: int | None = None
+    if raw_row_id is not None and raw_row_id.strip() != "":
+        try:
+            row_id = int(raw_row_id)
+        except ValueError:
+            return jsonify({"error": "Parámetro 'row_id' inválido."}), 400
 
     try:
         with get_db_session() as session:
@@ -171,6 +219,15 @@ def remove_track_from_playlist(playlist_id: str, track_id: str):
             )
             if not playlist:
                 return jsonify({"error": "Playlist no encontrada."}), 404
+
+            if row_id is not None:
+                session.execute(
+                    delete(PlaylistTrack).where(
+                        PlaylistTrack.playlist_id == playlist.id,
+                        PlaylistTrack.id == row_id,
+                    )
+                )
+                return jsonify({"deleted": clean_track_id, "row_id": row_id}), 200
 
             session.execute(
                 delete(PlaylistTrack).where(

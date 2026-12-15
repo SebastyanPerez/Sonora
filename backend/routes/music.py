@@ -1,29 +1,37 @@
 from datetime import datetime, timezone
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from models import LikedSong
 from services.db_service import db_error_response, get_db_session, require_auth
 from services.spotify_service import spotify_client
+from services.validation import (
+    clamp_str,
+    get_json_dict,
+    parse_limit,
+    sanitize_duration_ms,
+    sanitize_http_url,
+)
 
 music_bp = Blueprint("music", __name__)
 
 
 @music_bp.route("/search", methods=["GET"])
 def search():
-    query = (request.args.get("q") or "").strip()
+    query = clamp_str(request.args.get("q"), 120)
     if not query:
         return jsonify({"error": "Falta el parámetro de búsqueda 'q'."}), 400
 
-    limit = min(int(request.args.get("limit", 16)), 40)
+    limit = parse_limit(request.args.get("limit"), default=16, max_val=40)
     results = spotify_client.search(query, limit=limit)
     return jsonify(results), 200
 
 
 @music_bp.route("/recommendations", methods=["GET"])
 def recommendations():
-    genres = request.args.get("genres")
-    limit = min(int(request.args.get("limit", 16)), 40)
+    genres = clamp_str(request.args.get("genres"), 200) or None
+    limit = parse_limit(request.args.get("limit"), default=16, max_val=40)
 
     if not genres:
         return jsonify(spotify_client.get_new_releases(limit=limit)), 200
@@ -46,49 +54,69 @@ def track_likes():
                 return jsonify([row.to_dict() for row in rows]), 200
 
             if request.method == "POST":
-                data = request.get_json(silent=True) or {}
-                spotify_id = str(data.get("spotify_id") or data.get("id") or "").strip()
+                data = get_json_dict()
+                if data is None:
+                    return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+                raw_id = data.get("spotify_id") if data.get("spotify_id") is not None else data.get("id")
+                spotify_id = clamp_str(str(raw_id) if raw_id is not None else "", 100)
                 if not spotify_id:
                     return jsonify({"error": "Falta el identificador de la canción."}), 400
 
-                existing = session.scalar(
-                    select(LikedSong).where(
-                        LikedSong.user_id == g.user_id,
-                        LikedSong.spotify_id == spotify_id,
-                    )
-                )
-
                 artists = data.get("artists") if isinstance(data.get("artists"), list) else []
-                artist_name = data.get("artist") or (
-                    artists[0].get("name") if artists and isinstance(artists[0], dict) else ""
+                first_artist = (
+                    artists[0].get("name")
+                    if artists and isinstance(artists[0], dict) and isinstance(artists[0].get("name"), str)
+                    else ""
                 )
+                artist_name = clamp_str(data.get("artist"), 255) or clamp_str(first_artist, 255)
+
                 album = data.get("album") if isinstance(data.get("album"), dict) else {}
                 images = album.get("images") if isinstance(album.get("images"), list) else []
-                image_url = data.get("image_url") or (
-                    images[0].get("url") if images and isinstance(images[0], dict) else ""
+                fallback_img = (
+                    images[0].get("url")
+                    if images and isinstance(images[0], dict) and isinstance(images[0].get("url"), str)
+                    else ""
                 )
 
-                if existing:
-                    existing.played_at = datetime.now(timezone.utc)
-                    session.flush()
-                    return jsonify(existing.to_dict()), 200
-
-                liked = LikedSong(
-                    user_id=g.user_id,
-                    spotify_id=spotify_id,
-                    name=data.get("name") or "Sin título",
-                    artist=artist_name,
-                    artists=artists,
-                    album=album,
-                    image_url=image_url,
-                    preview_url=data.get("preview_url"),
-                    duration_ms=data.get("duration_ms"),
+                ok_img, clean_img = sanitize_http_url(
+                    data.get("image_url") or fallback_img, allow_relative_covers=True
                 )
-                session.add(liked)
+                if not ok_img:
+                    clean_img = ""
+
+                ok_preview, clean_preview = sanitize_http_url(data.get("preview_url"))
+                if not ok_preview:
+                    clean_preview = ""
+
+                duration_ms = sanitize_duration_ms(data.get("duration_ms"))
+                now = datetime.now(timezone.utc)
+
+                stmt = (
+                    pg_insert(LikedSong)
+                    .values(
+                        user_id=g.user_id,
+                        spotify_id=spotify_id,
+                        name=clamp_str(data.get("name"), 255, "Sin título"),
+                        artist=artist_name,
+                        artists=artists[:10],
+                        album=album,
+                        image_url=clean_img,
+                        preview_url=clean_preview or None,
+                        duration_ms=duration_ms,
+                        played_at=now,
+                    )
+                    .on_conflict_do_update(
+                        constraint="uq_user_liked_song",
+                        set_={"played_at": now},
+                    )
+                    .returning(LikedSong)
+                )
+                liked_row = session.scalar(stmt)
                 session.flush()
-                return jsonify(liked.to_dict()), 201
+                return jsonify(liked_row.to_dict()), 200
 
-            track_id = (request.args.get("id") or "").strip()
+            track_id = clamp_str(request.args.get("id"), 100)
             if not track_id:
                 return jsonify({"error": "Falta el parámetro 'id'."}), 400
 
