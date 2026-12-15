@@ -1,8 +1,11 @@
+import logging
 import os
+import secrets
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from threading import Lock
 
 import jwt
 import psycopg
@@ -17,15 +20,38 @@ from models import Base
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_DB_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/musicapp"
-JWT_SECRET = os.getenv("JWT_SECRET_KEY", "prowler-local-dev-secret-2026")
+_INSECURE_JWT_PREFIXES = ("prowler-local-dev-secret", "change_me", "secret")
+
+
+def _load_jwt_secret() -> str:
+    secret = os.getenv("JWT_SECRET_KEY", "").strip()
+    is_placeholder = any(secret.lower().startswith(p) for p in _INSECURE_JWT_PREFIXES)
+    if len(secret) >= 32 and not is_placeholder:
+        return secret
+
+    if os.getenv("FLASK_ENV", "").strip().lower() == "development":
+        logger.warning(
+            "[AUTH WARNING] JWT_SECRET_KEY ausente o débil; usando clave efímera solo para desarrollo."
+        )
+        return secrets.token_hex(32)
+
+    raise RuntimeError(
+        "JWT_SECRET_KEY ausente o insegura. Define una clave aleatoria de al menos 32 caracteres en backend/.env."
+    )
+
+
+JWT_SECRET = _load_jwt_secret()
 JWT_ALGORITHM = "HS256"
-JWT_EXP_DAYS = 7
+JWT_EXP_DAYS = int(os.getenv("JWT_EXP_DAYS", "7"))
 
 _engine = None
 _SessionLocal = None
 _db_ready = False
 _db_error: str | None = None
+_db_init_lock = Lock()
 
 
 def _normalize_database_url(raw_url: str) -> str:
@@ -72,6 +98,8 @@ def init_db() -> tuple[bool, str | None]:
 
     try:
         _ensure_postgres_database_exists(db_url)
+        if _engine is not None:
+            _engine.dispose()
         _engine = create_engine(
             db_url,
             pool_pre_ping=True,
@@ -88,19 +116,17 @@ def init_db() -> tuple[bool, str | None]:
     except Exception as exc:
         _db_ready = False
         _db_error = str(exc)
-        print(
-            "\n[DB WARNING] No se pudo conectar a PostgreSQL.\n"
-            f"  Detalle: {exc}\n"
-            "  Revisa DATABASE_URL en backend/.env con tu usuario y contraseña de PostgreSQL.\n"
-        )
+        logger.warning("[DB WARNING] No se pudo conectar a PostgreSQL: %s", exc)
         return False, _db_error
 
 
 def is_db_ready() -> tuple[bool, str | None]:
-    global _db_ready, _db_error
-    if not _db_ready:
+    if _db_ready:
+        return True, None
+    with _db_init_lock:
+        if _db_ready:
+            return True, None
         return init_db()
-    return _db_ready, _db_error
 
 
 @contextmanager
@@ -160,13 +186,12 @@ def extract_bearer_user_id() -> uuid.UUID | None:
 def require_auth(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
-        ready, err = is_db_ready()
+        ready, _ = is_db_ready()
         if not ready:
             return (
                 jsonify(
                     {
-                        "error": "Base de datos PostgreSQL no disponible. Verifica tu contraseña en backend/.env (DATABASE_URL).",
-                        "details": err,
+                        "error": "Base de datos temporalmente no disponible. Intenta de nuevo en unos segundos.",
                     }
                 ),
                 503,
@@ -182,16 +207,34 @@ def require_auth(fn):
 
 
 def db_error_response(exc: Exception):
+    error_id = uuid.uuid4().hex[:8]
+    logger.exception("[API_ERROR %s] %s", error_id, exc)
     if isinstance(exc, OperationalError):
         return (
             jsonify(
                 {
-                    "error": "No se pudo conectar a PostgreSQL. Revisa DATABASE_URL en backend/.env.",
-                    "details": str(exc),
+                    "error": "Servicio de base de datos temporalmente no disponible.",
+                    "error_id": error_id,
                 }
             ),
             503,
         )
     if isinstance(exc, SQLAlchemyError):
-        return jsonify({"error": "Error en la consulta de base de datos.", "details": str(exc)}), 500
-    return jsonify({"error": str(exc)}), 500
+        return (
+            jsonify(
+                {
+                    "error": "No se pudo completar la operación en base de datos.",
+                    "error_id": error_id,
+                }
+            ),
+            500,
+        )
+    return (
+        jsonify(
+            {
+                "error": "Ocurrió un error interno inesperado.",
+                "error_id": error_id,
+            }
+        ),
+        500,
+    )
