@@ -10,11 +10,26 @@ from services.db_service import (
     is_db_ready,
     require_auth,
 )
+from services.validation import (
+    SlidingWindowRateLimiter,
+    clamp_str,
+    get_json_dict,
+    sanitize_http_url,
+)
 
 auth_bp = Blueprint("auth", __name__)
 
+# Hash dummy precalculado para igualar el costo de bcrypt cuando el correo no existe
+_DUMMY_BCRYPT_HASH = bcrypt.hashpw(b"sonora-dummy-timing-guard", bcrypt.gensalt())
+_auth_rate_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=60)
 
-def _build_auth_payload(session, user: User) -> dict:
+
+def _client_rate_key(scope: str, identifier: str = "") -> str:
+    ip = (request.remote_addr or "local").strip()
+    return f"{scope}:{ip}:{identifier}"
+
+
+def _build_auth_payload(session, user: User, issue_token: bool = True) -> dict:
     pref = session.get(UserPreference, user.id)
     if not pref:
         pref = UserPreference(user_id=user.id, favorite_genres=[], onboarding_completed=False)
@@ -28,9 +43,7 @@ def _build_auth_payload(session, user: User) -> dict:
         select(func.count()).select_from(Playlist).where(Playlist.user_id == user.id)
     ) or 0
 
-    token = create_access_token(user.id, user.email)
-    return {
-        "access_token": token,
+    payload = {
         "user": user.to_dict(),
         "preferences": pref.to_dict(),
         "stats": {
@@ -38,31 +51,40 @@ def _build_auth_payload(session, user: User) -> dict:
             "playlists": playlists_count,
         },
     }
+    if issue_token:
+        payload["access_token"] = create_access_token(user.id, user.email)
+    return payload
 
 
 @auth_bp.route("/auth/register", methods=["POST"])
 def register():
-    ready, err = is_db_ready()
+    ready, _ = is_db_ready()
     if not ready:
+        return jsonify({"error": "Servicio de base de datos temporalmente no disponible."}), 503
+
+    data = get_json_dict()
+    if data is None:
+        return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+    email = clamp_str(data.get("email"), 255).lower()
+    password = data.get("password") if isinstance(data.get("password"), str) else ""
+    full_name = clamp_str(data.get("full_name"), 120) or None
+
+    allowed, retry_after = _auth_rate_limiter.is_allowed(_client_rate_key("register"))
+    if not allowed:
         return (
-            jsonify(
-                {
-                    "error": "No hay conexión con PostgreSQL. Revisa tu contraseña en backend/.env (DATABASE_URL).",
-                    "details": err,
-                }
-            ),
-            503,
+            jsonify({"error": "Demasiados intentos de registro. Intenta nuevamente en unos segundos."}),
+            429,
+            {"Retry-After": str(retry_after)},
         )
 
-    data = request.get_json(silent=True) or {}
-    email = (data.get("email") or "").strip().lower()
-    password = data.get("password") or ""
-    full_name = (data.get("full_name") or "").strip() or None
-
-    if not email or "@" not in email:
+    if not email or "@" not in email or "." not in email.split("@")[-1]:
         return jsonify({"error": "Ingresa un correo electrónico válido."}), 400
+    pw_bytes = password.encode("utf-8")
     if len(password) < 6:
         return jsonify({"error": "La contraseña debe tener al menos 6 caracteres."}), 400
+    if len(pw_bytes) > 72 or b"\x00" in pw_bytes:
+        return jsonify({"error": "La contraseña no puede superar 72 bytes ni contener caracteres nulos."}), 400
 
     try:
         with get_db_session() as session:
@@ -70,8 +92,8 @@ def register():
             if existing:
                 return jsonify({"error": "Ya existe una cuenta registrada con ese correo."}), 409
 
-            pw_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-            default_name = full_name or email.split("@")[0]
+            pw_hash = bcrypt.hashpw(pw_bytes, bcrypt.gensalt()).decode("utf-8")
+            default_name = (full_name or email.split("@")[0])[:120]
             default_avatar = f"https://api.dicebear.com/7.x/avataaars/svg?seed={email}"
 
             user = User(
@@ -91,7 +113,7 @@ def register():
             session.add(pref)
             session.flush()
 
-            payload = _build_auth_payload(session, user)
+            payload = _build_auth_payload(session, user, issue_token=True)
             return jsonify(payload), 201
     except Exception as exc:
         return db_error_response(exc)
@@ -99,34 +121,43 @@ def register():
 
 @auth_bp.route("/auth/login", methods=["POST"])
 def login():
-    ready, err = is_db_ready()
+    ready, _ = is_db_ready()
     if not ready:
-        return (
-            jsonify(
-                {
-                    "error": "No hay conexión con PostgreSQL. Revisa tu contraseña en backend/.env (DATABASE_URL).",
-                    "details": err,
-                }
-            ),
-            503,
-        )
+        return jsonify({"error": "Servicio de base de datos temporalmente no disponible."}), 503
 
-    data = request.get_json(silent=True) or {}
-    email = (data.get("email") or "").strip().lower()
-    password = data.get("password") or ""
+    data = get_json_dict()
+    if data is None:
+        return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+    email = clamp_str(data.get("email"), 255).lower()
+    password = data.get("password") if isinstance(data.get("password"), str) else ""
+
+    allowed, retry_after = _auth_rate_limiter.is_allowed(_client_rate_key("login", email))
+    if not allowed:
+        return (
+            jsonify({"error": "Demasiados intentos de inicio de sesión. Espera unos segundos."}),
+            429,
+            {"Retry-After": str(retry_after)},
+        )
 
     if not email or not password:
         return jsonify({"error": "Ingresa tu correo y contraseña."}), 400
 
+    pw_bytes = password.encode("utf-8")
+    # Validar tope de bcrypt 5.1.0 ANTES de consultar/comparar para evitar 500 y enumeración
+    if len(pw_bytes) > 72 or b"\x00" in pw_bytes:
+        bcrypt.checkpw(b"invalid-length-guard", _DUMMY_BCRYPT_HASH)
+        return jsonify({"error": "Correo o contraseña incorrectos."}), 401
+
     try:
         with get_db_session() as session:
             user = session.scalar(select(User).where(User.email == email))
-            if not user or not bcrypt.checkpw(
-                password.encode("utf-8"), user.password_hash.encode("utf-8")
-            ):
+            target_hash = user.password_hash.encode("utf-8") if user else _DUMMY_BCRYPT_HASH
+            password_ok = bcrypt.checkpw(pw_bytes, target_hash)
+            if not user or not password_ok:
                 return jsonify({"error": "Correo o contraseña incorrectos."}), 401
 
-            payload = _build_auth_payload(session, user)
+            payload = _build_auth_payload(session, user, issue_token=True)
             return jsonify(payload), 200
     except Exception as exc:
         return db_error_response(exc)
@@ -140,7 +171,7 @@ def me():
             user = session.get(User, g.user_id)
             if not user:
                 return jsonify({"error": "Usuario no encontrado."}), 404
-            payload = _build_auth_payload(session, user)
+            payload = _build_auth_payload(session, user, issue_token=False)
             return jsonify(payload), 200
     except Exception as exc:
         return db_error_response(exc)
@@ -149,7 +180,20 @@ def me():
 @auth_bp.route("/auth/profile", methods=["PUT"])
 @require_auth
 def update_profile():
-    data = request.get_json(silent=True) or {}
+    data = get_json_dict()
+    if data is None:
+        return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+    if "avatar_url" in data:
+        ok_url, clean_avatar = sanitize_http_url(data.get("avatar_url"))
+        if not ok_url:
+            return (
+                jsonify({"error": "La URL del avatar debe empezar con http:// o https://."}),
+                400,
+            )
+    else:
+        clean_avatar = None
+
     try:
         with get_db_session() as session:
             user = session.get(User, g.user_id)
@@ -157,10 +201,10 @@ def update_profile():
                 return jsonify({"error": "Usuario no encontrado."}), 404
 
             if "full_name" in data:
-                clean_name = (data.get("full_name") or "").strip()
-                user.full_name = clean_name or user.email.split("@")[0]
-            if "avatar_url" in data:
-                user.avatar_url = (data.get("avatar_url") or "").strip()
+                clean_name = clamp_str(data.get("full_name"), 120)
+                user.full_name = clean_name or user.email.split("@")[0][:120]
+            if clean_avatar is not None:
+                user.avatar_url = clean_avatar
 
             session.flush()
             return jsonify({"user": user.to_dict()}), 200
@@ -189,19 +233,27 @@ def user_preferences():
                     )
                 return jsonify(pref.to_dict()), 200
 
-            data = request.get_json(silent=True) or {}
-            genres = data.get("favorite_genres", [])
+            data = get_json_dict()
+            if data is None:
+                return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+            raw_genres = data.get("favorite_genres", [])
+            genres = (
+                [clamp_str(item, 40) for item in raw_genres[:20] if isinstance(item, str) and item.strip()]
+                if isinstance(raw_genres, list)
+                else []
+            )
             onboarding_completed = bool(data.get("onboarding_completed", True))
 
             if not pref:
                 pref = UserPreference(
                     user_id=g.user_id,
-                    favorite_genres=genres if isinstance(genres, list) else [],
+                    favorite_genres=genres,
                     onboarding_completed=onboarding_completed,
                 )
                 session.add(pref)
             else:
-                if isinstance(genres, list):
+                if isinstance(raw_genres, list):
                     pref.favorite_genres = genres
                 pref.onboarding_completed = onboarding_completed
 

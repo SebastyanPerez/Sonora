@@ -79,11 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authApi
       .me(savedToken)
       .then((res) => {
-        setSession({ access_token: res.access_token });
+        const activeToken = res.access_token || savedToken;
+        setSession({ access_token: activeToken });
         setUser(res.user);
         setPreferences(res.preferences);
         setStats(res.stats || DEFAULT_STATS);
-        safeWriteToken(res.access_token);
+        if (res.access_token) {
+          safeWriteToken(res.access_token);
+        }
       })
       .catch((err) => {
         // Solo invalidar token si el servidor confirmó 401/404 (no si el backend se está reiniciando)
