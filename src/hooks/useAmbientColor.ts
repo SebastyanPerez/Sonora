@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 
+const MAX_COLOR_CACHE = 200;
 const colorCache = new Map<string, string | null>();
+
+function setBoundedColorCache(key: string, value: string | null) {
+  if (colorCache.size >= MAX_COLOR_CACHE) {
+    const oldestKey = colorCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      colorCache.delete(oldestKey);
+    }
+  }
+  colorCache.set(key, value);
+}
 
 /**
  * Extrae un color ambiental dominante de una carátula usando un canvas 8x8 fuera de pantalla.
@@ -37,7 +48,7 @@ export function useAmbientColor(imageUrl?: string | null): string | null {
         canvas.height = 8;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) {
-          colorCache.set(imageUrl, null);
+          setBoundedColorCache(imageUrl, null);
           setRgb(null);
           return;
         }
@@ -75,17 +86,17 @@ export function useAmbientColor(imageUrl?: string | null): string | null {
               )}, ${Math.round(bSum / weightSum)}`
             : null;
 
-        colorCache.set(imageUrl, result);
+        setBoundedColorCache(imageUrl, result);
         if (!cancelled) setRgb(result);
       } catch {
         // Canvas tainted por CORS: degradar sin errores en consola
-        colorCache.set(imageUrl, null);
+        setBoundedColorCache(imageUrl, null);
         if (!cancelled) setRgb(null);
       }
     };
 
     img.onerror = () => {
-      colorCache.set(imageUrl, null);
+      setBoundedColorCache(imageUrl, null);
       if (!cancelled) setRgb(null);
     };
 

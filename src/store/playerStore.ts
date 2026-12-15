@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export interface Track {
   id: string;
+  row_id?: number;
   spotify_id?: string;
   name: string;
   artist?: string;

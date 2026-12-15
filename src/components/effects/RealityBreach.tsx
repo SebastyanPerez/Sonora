@@ -35,7 +35,7 @@ export function RealityBreach({ onComplete }: RealityBreachProps) {
     const renderFrame = () => {
       if (video.ended) return;
 
-      if (video.readyState >= 2) {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
         if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;

@@ -46,7 +46,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const token = session?.access_token;
 
   const pendingLikesRef = useRef<Set<string>>(new Set());
-  const pendingDeleteTimersRef = useRef<Map<string, number>>(new Map());
+  const pendingDeleteActionsRef = useRef<
+    Map<string, { timer: number; flush: (keepalive?: boolean) => void }>
+  >(new Map());
 
   const playlistsQueryKey = useMemo(
     () => ['library', 'playlists', token] as const,
@@ -71,17 +73,27 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60 * 1000,
   });
 
-  useEffect(() => {
-    return () => {
-      pendingDeleteTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-      pendingDeleteTimersRef.current.clear();
-    };
+  const flushPendingDeletes = useCallback((keepalive = false) => {
+    pendingDeleteActionsRef.current.forEach(({ timer, flush }) => {
+      window.clearTimeout(timer);
+      flush(keepalive);
+    });
+    pendingDeleteActionsRef.current.clear();
   }, []);
+
+  useEffect(() => {
+    const onPageHide = () => flushPendingDeletes(true);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      flushPendingDeletes(true);
+    };
+  }, [flushPendingDeletes, token]);
 
   const playlists = useMemo(
     () =>
       (playlistsQuery.data || []).filter(
-        (p) => !pendingDeleteTimersRef.current.has(p.id)
+        (p) => !pendingDeleteActionsRef.current.has(p.id)
       ),
     [playlistsQuery.data]
   );
@@ -245,37 +257,51 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     (playlist: UserPlaylist) => {
       if (!token) return;
 
+      const existing = pendingDeleteActionsRef.current.get(playlist.id);
+      if (existing) {
+        window.clearTimeout(existing.timer);
+        pendingDeleteActionsRef.current.delete(playlist.id);
+      }
+
       queryClient.setQueryData<UserPlaylist[]>(playlistsQueryKey, (prev = []) =>
         prev.filter((p) => p.id !== playlist.id)
       );
 
-      const timer = window.setTimeout(async () => {
-        pendingDeleteTimersRef.current.delete(playlist.id);
-        try {
-          await musicApi.deletePlaylist(playlist.id, token);
-          queryClient.removeQueries({
-            queryKey: ['playlist-detail', playlist.id, token],
+      let committed = false;
+      const executeDelete = (keepalive = false) => {
+        if (committed) return;
+        committed = true;
+        pendingDeleteActionsRef.current.delete(playlist.id);
+        musicApi
+          .deletePlaylist(playlist.id, token, keepalive)
+          .then(() => {
+            queryClient.removeQueries({
+              queryKey: ['playlist-detail', playlist.id, token],
+            });
+          })
+          .catch((err: any) => {
+            if (!keepalive) {
+              queryClient.setQueryData<UserPlaylist[]>(playlistsQueryKey, (prev = []) =>
+                prev.some((p) => p.id === playlist.id) ? prev : [playlist, ...prev]
+              );
+              toast.error(err?.message || 'No se pudo eliminar la playlist.');
+            }
           });
-        } catch (err: any) {
-          queryClient.setQueryData<UserPlaylist[]>(playlistsQueryKey, (prev = []) => [
-            playlist,
-            ...prev,
-          ]);
-          toast.error(err?.message || 'No se pudo eliminar la playlist.');
-        }
-      }, 4500);
+      };
 
-      pendingDeleteTimersRef.current.set(playlist.id, timer);
+      const timer = window.setTimeout(() => executeDelete(false), 4500);
+      pendingDeleteActionsRef.current.set(playlist.id, { timer, flush: executeDelete });
 
       toast(`Playlist “${playlist.name}” eliminada`, {
         duration: 4500,
         action: {
           label: 'Deshacer',
           onClick: () => {
-            const activeTimer = pendingDeleteTimersRef.current.get(playlist.id);
-            if (activeTimer) {
-              window.clearTimeout(activeTimer);
-              pendingDeleteTimersRef.current.delete(playlist.id);
+            const active = pendingDeleteActionsRef.current.get(playlist.id);
+            if (active) {
+              window.clearTimeout(active.timer);
+              pendingDeleteActionsRef.current.delete(playlist.id);
+              committed = true;
             }
             queryClient.setQueryData<UserPlaylist[]>(playlistsQueryKey, (prev = []) =>
               prev.some((p) => p.id === playlist.id) ? prev : [playlist, ...prev]
@@ -321,15 +347,24 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     (playlistId: string, track: Track) => {
       if (!token) return;
       const trackId = getCanonicalTrackId(track);
+      const rowId = track.row_id;
       const detailKey = ['playlist-detail', playlistId, token] as const;
-      const timerKey = `${playlistId}:${trackId}`;
+      const timerKey =
+        rowId !== undefined ? `${playlistId}:row:${rowId}` : `${playlistId}:${trackId}`;
+
+      const existing = pendingDeleteActionsRef.current.get(timerKey);
+      if (existing) {
+        window.clearTimeout(existing.timer);
+        pendingDeleteActionsRef.current.delete(timerKey);
+      }
+
+      const matchesTrack = (t: Track) =>
+        rowId !== undefined ? t.row_id === rowId : getCanonicalTrackId(t) === trackId;
 
       // Actualización optimista inmediata en detalle + contador del sidebar
       queryClient.setQueryData<UserPlaylist>(detailKey, (prev) => {
         if (!prev) return prev;
-        const nextTracks = (prev.tracks || []).filter(
-          (t: Track) => getCanonicalTrackId(t) !== trackId
-        );
+        const nextTracks = (prev.tracks || []).filter((t: Track) => !matchesTrack(t));
         return {
           ...prev,
           tracks: nextTracks,
@@ -344,35 +379,40 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         )
       );
 
-      const timer = window.setTimeout(async () => {
-        pendingDeleteTimersRef.current.delete(timerKey);
-        try {
-          await musicApi.removeTrackFromPlaylist(playlistId, trackId, token);
-        } catch (err: any) {
-          queryClient.invalidateQueries({ queryKey: detailKey });
-          queryClient.invalidateQueries({ queryKey: playlistsQueryKey });
-          toast.error(err?.message || 'No se pudo quitar la canción de la playlist.');
-        }
-      }, 4500);
+      let committed = false;
+      const executeRemove = (keepalive = false) => {
+        if (committed) return;
+        committed = true;
+        pendingDeleteActionsRef.current.delete(timerKey);
+        musicApi
+          .removeTrackFromPlaylist(playlistId, trackId, token, rowId, keepalive)
+          .catch((err: any) => {
+            if (!keepalive) {
+              queryClient.invalidateQueries({ queryKey: detailKey });
+              queryClient.invalidateQueries({ queryKey: playlistsQueryKey });
+              toast.error(err?.message || 'No se pudo quitar la canción de la playlist.');
+            }
+          });
+      };
 
-      pendingDeleteTimersRef.current.set(timerKey, timer);
+      const timer = window.setTimeout(() => executeRemove(false), 4500);
+      pendingDeleteActionsRef.current.set(timerKey, { timer, flush: executeRemove });
 
       toast(`“${track.name}” se quitó de la playlist`, {
         duration: 4500,
         action: {
           label: 'Deshacer',
           onClick: () => {
-            const activeTimer = pendingDeleteTimersRef.current.get(timerKey);
-            if (activeTimer) {
-              window.clearTimeout(activeTimer);
-              pendingDeleteTimersRef.current.delete(timerKey);
+            const active = pendingDeleteActionsRef.current.get(timerKey);
+            if (active) {
+              window.clearTimeout(active.timer);
+              pendingDeleteActionsRef.current.delete(timerKey);
+              committed = true;
             }
             queryClient.setQueryData<UserPlaylist>(detailKey, (prev) => {
               if (!prev) return prev;
-              const existing = (prev.tracks || []).some(
-                (t: Track) => getCanonicalTrackId(t) === trackId
-              );
-              const nextTracks = existing
+              const alreadyPresent = (prev.tracks || []).some((t: Track) => matchesTrack(t));
+              const nextTracks = alreadyPresent
                 ? prev.tracks || []
                 : [...(prev.tracks || []), track];
               return {

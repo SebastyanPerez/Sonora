@@ -165,10 +165,11 @@ export const musicApi = {
     });
   },
 
-  deletePlaylist: async (playlistId: string, token: string) => {
+  deletePlaylist: async (playlistId: string, token: string, keepalive = false) => {
     return requestJson<{ deleted: string }>(`/playlists/${encodeURIComponent(playlistId)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
+      keepalive,
     });
   },
 
@@ -190,13 +191,17 @@ export const musicApi = {
   removeTrackFromPlaylist: async (
     playlistId: string,
     trackId: string,
-    token: string
+    token: string,
+    rowId?: number,
+    keepalive = false
   ) => {
-    return requestJson<{ deleted: string }>(
-      `/playlists/${encodeURIComponent(playlistId)}/tracks/${encodeURIComponent(trackId)}`,
+    const query = rowId !== undefined ? `?row_id=${encodeURIComponent(String(rowId))}` : '';
+    return requestJson<{ deleted: string; row_id?: number }>(
+      `/playlists/${encodeURIComponent(playlistId)}/tracks/${encodeURIComponent(trackId)}${query}`,
       {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
+        keepalive,
       }
     );
   },
