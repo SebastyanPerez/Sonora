@@ -223,6 +223,24 @@ export const musicApi = {
     );
   },
 
+  reorderPlaylistTracks: async (
+    playlistId: string,
+    rowIds: number[],
+    token: string
+  ): Promise<UserPlaylist> => {
+    return requestJson<UserPlaylist>(
+      `/playlists/${encodeURIComponent(playlistId)}/reorder`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ row_ids: rowIds }),
+      }
+    );
+  },
+
   getPreferences: async (token: string): Promise<ApiPreferences | null> => {
     try {
       return await requestJson<ApiPreferences>('/user/preferences', {

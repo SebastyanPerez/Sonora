@@ -36,6 +36,7 @@ interface LibraryContextType {
   deleteUserPlaylistWithUndo: (playlist: UserPlaylist) => void;
   addTrackToUserPlaylist: (playlistId: string, track: Track) => Promise<boolean>;
   removeTrackFromUserPlaylistWithUndo: (playlistId: string, track: Track) => void;
+  reorderUserPlaylistTracks: (playlistId: string, nextTracks: Track[]) => Promise<boolean>;
 }
 
 const LibraryContext = createContext<LibraryContextType | undefined>(undefined);
@@ -435,6 +436,41 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     [token, queryClient, playlistsQueryKey]
   );
 
+  const reorderUserPlaylistTracks = useCallback(
+    async (playlistId: string, nextTracks: Track[]): Promise<boolean> => {
+      if (!token) return false;
+      const rowIds = nextTracks
+        .map((t) => t.row_id)
+        .filter((id): id is number => typeof id === 'number' && id > 0);
+      if (rowIds.length !== nextTracks.length || rowIds.length === 0) {
+        return false;
+      }
+
+      const detailKey = ['playlist-detail', playlistId, token] as const;
+      const previous = queryClient.getQueryData<UserPlaylist>(detailKey);
+
+      // Actualización optimista inmediata
+      queryClient.setQueryData<UserPlaylist>(detailKey, (prev) =>
+        prev ? { ...prev, tracks: nextTracks, track_count: nextTracks.length } : prev
+      );
+
+      try {
+        const updated = await musicApi.reorderPlaylistTracks(playlistId, rowIds, token);
+        queryClient.setQueryData<UserPlaylist>(detailKey, updated);
+        return true;
+      } catch (err: any) {
+        if (previous) {
+          queryClient.setQueryData<UserPlaylist>(detailKey, previous);
+        } else {
+          queryClient.invalidateQueries({ queryKey: detailKey });
+        }
+        toast.error(err?.message || 'No se pudo guardar el nuevo orden de la playlist.');
+        return false;
+      }
+    },
+    [token, queryClient]
+  );
+
   const value = useMemo<LibraryContextType>(
     () => ({
       likedTracks,
@@ -449,6 +485,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       deleteUserPlaylistWithUndo,
       addTrackToUserPlaylist,
       removeTrackFromUserPlaylistWithUndo,
+      reorderUserPlaylistTracks,
     }),
     [
       likedTracks,
@@ -463,6 +500,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       deleteUserPlaylistWithUndo,
       addTrackToUserPlaylist,
       removeTrackFromUserPlaylistWithUndo,
+      reorderUserPlaylistTracks,
     ]
   );
 

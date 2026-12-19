@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Check,
   Clock,
   Disc3,
+  GripVertical,
   Heart,
   ListMusic,
   Loader2,
@@ -99,6 +102,7 @@ export function PlaylistView({
     toggleTrackLike,
     updateUserPlaylist,
     removeTrackFromUserPlaylistWithUndo,
+    reorderUserPlaylistTracks,
   } = useMusic();
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -143,6 +147,8 @@ export function PlaylistView({
   const [draftName, setDraftName] = useState('');
   const [draftDesc, setDraftDesc] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
 
   useEffect(() => {
     setIsEditingMeta(false);
@@ -227,6 +233,16 @@ export function PlaylistView({
     } else {
       collectionQuery.refetch();
     }
+  };
+
+  const canReorder = Boolean(playlistId && tracks.length > 1);
+
+  const moveTrack = (fromIdx: number, toIdx: number) => {
+    if (!playlistId || fromIdx === toIdx || toIdx < 0 || toIdx >= tracks.length) return;
+    const next = [...tracks];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    reorderUserPlaylistTracks(playlistId, next);
   };
 
   return (
@@ -384,7 +400,7 @@ export function PlaylistView({
           </div>
         ) : tracks.length > 0 ? (
           <div>
-            <div className="hidden md:grid grid-cols-[2.5rem_1.5fr_1fr_7.5rem_3.5rem] gap-4 px-3 py-2 border-b border-border text-muted-foreground text-xs font-medium">
+            <div className="hidden md:grid grid-cols-[2.5rem_1.5fr_1fr_9.5rem_3.5rem] gap-4 px-3 py-2 border-b border-border text-muted-foreground text-xs font-medium">
               <div className="text-center">#</div>
               <div>Título</div>
               <div>Álbum</div>
@@ -410,16 +426,45 @@ export function PlaylistView({
 
                 return (
                   <div
-                    key={`${trackId}-${index}`}
-                    className={`group grid grid-cols-[1fr_auto_auto] md:grid-cols-[2.5rem_1.5fr_1fr_7.5rem_3.5rem] gap-2 md:gap-4 px-2.5 py-2 items-center rounded-lg transition-colors duration-150 ${
-                      isCurrent
+                    key={track.row_id ? `row-${track.row_id}` : `${trackId}-${index}`}
+                    draggable={canReorder}
+                    onDragStart={() => setDragIndex(index)}
+                    onDragOver={(e) => {
+                      if (!canReorder) return;
+                      e.preventDefault();
+                      if (dropIndex !== index) setDropIndex(index);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setDropIndex(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragIndex !== null && dragIndex !== index) {
+                        moveTrack(dragIndex, index);
+                      }
+                      setDragIndex(null);
+                      setDropIndex(null);
+                    }}
+                    className={`group grid grid-cols-[1fr_auto_auto] md:grid-cols-[2.5rem_1.5fr_1fr_9.5rem_3.5rem] gap-2 md:gap-4 px-2.5 py-2 items-center rounded-lg transition-colors duration-150 ${
+                      dropIndex === index && dragIndex !== null && dragIndex !== index
+                        ? 'ring-2 ring-brand/60 bg-brand/10'
+                        : isCurrent
                         ? 'bg-primary/10'
                         : '[@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/60'
-                    }`}
+                    } ${dragIndex === index ? 'opacity-50' : ''}`}
                   >
                     <div className="hidden md:flex items-center justify-center text-xs text-muted-foreground tabular-nums">
                       {isCurrent ? (
                         <EqualizerBars playing={isPlaying} />
+                      ) : canReorder ? (
+                        <span
+                          title="Arrastra para reordenar"
+                          className="inline-flex items-center gap-0.5 cursor-grab active:cursor-grabbing text-muted-foreground/80"
+                        >
+                          <GripVertical className="size-3.5 opacity-60 group-hover:opacity-100" />
+                          <span>{index + 1}</span>
+                        </span>
                       ) : (
                         <span>{index + 1}</span>
                       )}
@@ -477,6 +522,34 @@ export function PlaylistView({
                     </div>
 
                     <div className="flex items-center justify-end gap-0.5">
+                      {canReorder && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={index === 0}
+                            aria-label={`Subir ${track.name}`}
+                            title="Subir una posición"
+                            className="size-8 text-muted-foreground disabled:opacity-25"
+                            onClick={() => moveTrack(index, index - 1)}
+                          >
+                            <ArrowUp className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={index === tracks.length - 1}
+                            aria-label={`Bajar ${track.name}`}
+                            title="Bajar una posición"
+                            className="size-8 text-muted-foreground disabled:opacity-25"
+                            onClick={() => moveTrack(index, index + 1)}
+                          >
+                            <ArrowDown className="size-3.5" />
+                          </Button>
+                        </>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
