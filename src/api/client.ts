@@ -45,7 +45,9 @@ export interface ApiUser {
   user_metadata: {
     full_name?: string;
     name?: string;
+    bio?: string;
     avatar_url?: string;
+    banner_url?: string;
   };
 }
 
@@ -116,7 +118,10 @@ export const authApi = {
       headers: { Authorization: `Bearer ${token}` },
     }),
 
-  updateProfile: (token: string, payload: { full_name?: string; avatar_url?: string }) =>
+  updateProfile: (
+    token: string,
+    payload: { full_name?: string; bio?: string; avatar_url?: string; banner_url?: string }
+  ) =>
     requestJson<{ user: ApiUser }>('/auth/profile', {
       method: 'PUT',
       headers: {
@@ -125,6 +130,19 @@ export const authApi = {
       },
       body: JSON.stringify(payload),
     }),
+
+  uploadMedia: (token: string, field: 'avatar' | 'banner', file: File) => {
+    const formData = new FormData();
+    formData.append('field', field);
+    formData.append('file', file);
+    return requestJson<{ user: ApiUser; url: string; field: 'avatar' | 'banner' }>('/auth/media', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+  },
 };
 
 export const musicApi = {

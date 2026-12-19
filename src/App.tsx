@@ -135,7 +135,7 @@ function AppShell() {
       return <LibraryView onNavigate={handleNavigate} initialCreating />;
     }
     if (currentView === 'profile') {
-      return <ProfileView />;
+      return <ProfileView onNavigate={handleNavigate} />;
     }
     if (currentView === 'preferences') {
       return <PreferencesView />;

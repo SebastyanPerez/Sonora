@@ -48,7 +48,13 @@ interface AuthContextType {
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   updatePreferences: (genres: string[]) => Promise<void>;
-  updateUserProfile: (data: { full_name?: string; avatar_url?: string }) => Promise<void>;
+  updateUserProfile: (data: {
+    full_name?: string;
+    bio?: string;
+    avatar_url?: string;
+    banner_url?: string;
+  }) => Promise<void>;
+  uploadUserMedia: (field: 'avatar' | 'banner', file: File) => Promise<string | null>;
   refreshUserStats: () => Promise<void>;
   isBreaching: boolean;
   triggerBreach: (state: boolean) => void;
@@ -149,10 +155,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const updateUserProfile = async (payload: { full_name?: string; avatar_url?: string }) => {
+  const updateUserProfile = async (payload: {
+    full_name?: string;
+    bio?: string;
+    avatar_url?: string;
+    banner_url?: string;
+  }) => {
     if (!session?.access_token) return;
     const res = await authApi.updateProfile(session.access_token, payload);
     setUser(res.user);
+  };
+
+  const uploadUserMedia = async (
+    field: 'avatar' | 'banner',
+    file: File
+  ): Promise<string | null> => {
+    if (!session?.access_token) return null;
+    const res = await authApi.uploadMedia(session.access_token, field, file);
+    setUser(res.user);
+    return res.url;
   };
 
   const refreshUserStats = async () => {
@@ -182,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signOut,
         updatePreferences,
         updateUserProfile,
+        uploadUserMedia,
         refreshUserStats,
         isBreaching,
         triggerBreach,
