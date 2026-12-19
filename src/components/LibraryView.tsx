@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Compass,
   Disc3,
+  HardDrive,
   Heart,
   ListMusic,
   Loader2,
@@ -10,10 +11,13 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
+import { useLocalTracksStore } from '../store/localTracksStore';
 import {
   getCanonicalTrackId,
   Track,
@@ -54,6 +58,11 @@ export function LibraryView({
   const playTrack = usePlayerStore((s) => s.playTrack);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
 
+  const localTracks = useLocalTracksStore((s) => s.localTracks);
+  const addLocalFiles = useLocalTracksStore((s) => s.addLocalFiles);
+  const removeLocalTrack = useLocalTracksStore((s) => s.removeLocalTrack);
+  const clearLocalTracks = useLocalTracksStore((s) => s.clearLocalTracks);
+
   const [activeTab, setActiveTab] = useState<string>(
     initialCreating ? 'playlists' : 'favorites'
   );
@@ -61,8 +70,11 @@ export function LibraryView({
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [importingLocal, setImportingLocal] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const nameInputId = useId();
   const descInputId = useId();
 
@@ -95,13 +107,43 @@ export function LibraryView({
     }
   };
 
-  const handlePlay = (track: Track) => {
+  const handlePlay = (track: Track, list: Track[] = likedTracks) => {
     const id = getCanonicalTrackId(track);
     if (currentTrack && getCanonicalTrackId(currentTrack) === id) {
       togglePlay();
     } else {
-      playTrack(track, likedTracks);
+      playTrack(track, list);
     }
+  };
+
+  const handleImportLocalFiles = async (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    setImportingLocal(true);
+    try {
+      const added = await addLocalFiles(files);
+      if (added.length === 0) {
+        toast.info('Selecciona archivos de audio válidos (.mp3, .wav, .flac, .ogg, .m4a).');
+      } else {
+        toast.success(
+          added.length === 1
+            ? `“${added[0].name}” agregada a tu biblioteca local.`
+            : `${added.length} canciones locales listas para reproducir completas.`
+        );
+      }
+    } finally {
+      setImportingLocal(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const formatLocalDuration = (ms?: number) => {
+    if (!ms || !Number.isFinite(ms)) return '--:--';
+    const totalSec = Math.floor(ms / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
   return (
@@ -267,6 +309,15 @@ export function LibraryView({
           <TabsTrigger value="collections" className="rounded-md px-3.5 text-sm gap-2">
             <Compass className="size-4" />
             <span>Mezclas</span>
+          </TabsTrigger>
+          <TabsTrigger value="local" className="rounded-md px-3.5 text-sm gap-2">
+            <HardDrive className="size-4" />
+            <span>Locales</span>
+            {localTracks.length > 0 && (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                ({localTracks.length})
+              </span>
+            )}
           </TabsTrigger>
         </TabsList>
 
@@ -482,6 +533,147 @@ export function LibraryView({
               </button>
             ))}
           </div>
+        </TabsContent>
+
+        {/* Tab Archivos Locales (BYOS sin límite de 30s, funciona incluso sin sesión) */}
+        <TabsContent value="local" className="space-y-4">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus"
+            multiple
+            className="hidden"
+            onChange={(e) => handleImportLocalFiles(e.target.files)}
+          />
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingFiles(true);
+            }}
+            onDragLeave={() => setIsDraggingFiles(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingFiles(false);
+              handleImportLocalFiles(e.dataTransfer.files);
+            }}
+            className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-colors ${
+              isDraggingFiles
+                ? 'border-brand bg-brand/10'
+                : 'border-border bg-card/70'
+            }`}
+          >
+            <div className="mx-auto size-11 rounded-xl bg-primary/15 text-primary flex items-center justify-center mb-3">
+              {importingLocal ? (
+                <Loader2 className="size-5 animate-spin" />
+              ) : (
+                <Upload className="size-5" />
+              )}
+            </div>
+            <h3 className="font-display text-base font-bold text-foreground">
+              Reproduce tu música local completa
+            </h3>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1">
+              Arrastra archivos MP3, FLAC, WAV, OGG o M4A aquí. Se reproducen en tu navegador sin subirse a ningún servidor y sin límite de 30 segundos.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
+              <Button
+                type="button"
+                size="sm"
+                disabled={importingLocal}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="size-4" />
+                Elegir archivos
+              </Button>
+              {localTracks.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    clearLocalTracks();
+                    toast('Lista de archivos locales limpiada.');
+                  }}
+                >
+                  Limpiar lista
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {localTracks.length > 0 && (
+            <div className="space-y-2">
+              {localTracks.map((track) => {
+                const trackId = getCanonicalTrackId(track);
+                const isCurrent =
+                  !!currentTrack && getCanonicalTrackId(currentTrack) === trackId;
+
+                return (
+                  <div
+                    key={trackId}
+                    className={`group flex items-center gap-2 p-2.5 rounded-xl border transition-colors duration-150 ${
+                      isCurrent
+                        ? 'bg-primary/10 border-primary/40'
+                        : 'bg-card border-border [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handlePlay(track, localTracks)}
+                      aria-label={`${isCurrent && isPlaying ? 'Pausar' : 'Reproducir'} ${track.name}`}
+                      className="flex-1 flex items-center gap-3.5 min-w-0 text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg p-0.5"
+                    >
+                      <div className="relative size-11 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0 border border-border">
+                        <HardDrive className="size-4" />
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 transition-opacity duration-150">
+                          {isCurrent && isPlaying ? (
+                            <Pause className="size-4 fill-white text-white" />
+                          ) : (
+                            <Play className="size-4 fill-white text-white ml-0.5" />
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {isCurrent && <EqualizerBars playing={isPlaying} />}
+                          <h3
+                            className={`truncate text-sm font-semibold ${
+                              isCurrent ? 'text-brand' : 'text-foreground'
+                            }`}
+                          >
+                            {track.name}
+                          </h3>
+                          <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                            Local
+                          </span>
+                        </div>
+                        <p className="text-muted-foreground text-xs truncate">
+                          {track.artist || 'Archivo local'}
+                        </p>
+                      </div>
+                    </button>
+
+                    <span className="text-xs text-muted-foreground tabular-nums px-1 shrink-0">
+                      {formatLocalDuration(track.duration_ms)}
+                    </span>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Quitar ${track.name} de archivos locales`}
+                      className="size-9 shrink-0 text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-destructive"
+                      onClick={() => removeLocalTrack(trackId)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
     </div>
