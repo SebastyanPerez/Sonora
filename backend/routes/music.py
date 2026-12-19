@@ -68,6 +68,19 @@ def get_track_lyrics():
     return jsonify(result), 200
 
 
+@music_bp.route("/tracks/<track_id>/preview", methods=["GET"])
+def refresh_track_preview(track_id: str):
+    clean_id = clamp_str(track_id, 100)
+    fallback_query = clamp_str(request.args.get("q"), 180)
+    if not clean_id and not fallback_query:
+        return jsonify({"error": "Falta el identificador de la canción."}), 400
+
+    fresh = spotify_client.get_fresh_preview(clean_id, fallback_query=fallback_query)
+    if not fresh or not fresh.get("preview_url"):
+        return jsonify({"error": "Vista previa no disponible para esta pista."}), 404
+    return jsonify(fresh), 200
+
+
 @music_bp.route("/tracks/like", methods=["GET", "POST", "DELETE"])
 @require_auth
 def track_likes():

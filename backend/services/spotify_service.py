@@ -47,6 +47,7 @@ class MusicCatalogClient:
         self.provider = os.getenv("MUSIC_PROVIDER", "deezer").strip().lower()
         self.access_token: str | None = None
         self._cache: TTLCache = TTLCache(maxsize=256, ttl=300)
+        self._preview_cache: TTLCache = TTLCache(maxsize=512, ttl=600)
         self._cache_lock = Lock()
 
     def _cache_get(self, key: str):
@@ -196,6 +197,61 @@ class MusicCatalogClient:
         if result["tracks"]:
             self._cache_set(cache_key, result)
         return result
+
+    def get_fresh_preview(self, track_id: str, fallback_query: str = "") -> dict | None:
+        """Obtiene un preview_url firmado vigente desde Deezer para pistas guardadas con token caducado."""
+        clean_id = (track_id or "").strip()
+        clean_query = (fallback_query or "").strip()
+        cache_key = f"preview:{clean_id}:{clean_query.lower()}"
+
+        with self._cache_lock:
+            cached = self._preview_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        # 1. Consulta directa por ID numérico de Deezer
+        if clean_id.isdigit():
+            try:
+                response = requests.get(
+                    f"{self.DEEZER_BASE}/track/{clean_id}",
+                    timeout=6,
+                )
+                if response.status_code == 200:
+                    data = response.json()
+                    if isinstance(data, dict) and data.get("preview"):
+                        normalized = _normalize_deezer_track(data)
+                        payload = {
+                            "id": normalized["id"],
+                            "preview_url": normalized["preview_url"],
+                            "image_url": normalized["album"]["images"][0]["url"]
+                            if normalized["album"]["images"]
+                            else "",
+                            "duration_ms": normalized["duration_ms"],
+                        }
+                        with self._cache_lock:
+                            self._preview_cache[cache_key] = payload
+                        return payload
+            except requests.RequestException as exc:
+                print(f"[MusicCatalog] Error refrescando preview Deezer {clean_id}: {exc}")
+
+        # 2. Fallback por búsqueda de título + artista si el ID no era de Deezer o cambió
+        if clean_query:
+            matches = self._search_deezer(clean_query, limit=3)
+            with_preview = next((t for t in matches if t.get("preview_url")), None)
+            if with_preview:
+                payload = {
+                    "id": with_preview["id"],
+                    "preview_url": with_preview["preview_url"],
+                    "image_url": with_preview["album"]["images"][0]["url"]
+                    if with_preview["album"]["images"]
+                    else "",
+                    "duration_ms": with_preview["duration_ms"],
+                }
+                with self._cache_lock:
+                    self._preview_cache[cache_key] = payload
+                return payload
+
+        return None
 
 
 spotify_client = MusicCatalogClient()
