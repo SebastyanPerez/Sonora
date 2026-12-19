@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
+export type PlayerSkin = 'editorial' | 'vinyl' | 'poster';
+
 export interface UiPreferences {
   lightMode: boolean;
   reducedMotion: boolean;
@@ -8,6 +10,7 @@ export interface UiPreferences {
     weeklyDigest: boolean;
   };
   highQualityAudio: boolean;
+  playerSkin: PlayerSkin;
 }
 
 const STORAGE_KEY = 'musicapp_ui_preferences';
@@ -26,6 +29,7 @@ function getInitialPreferences(): UiPreferences {
       weeklyDigest: true,
     },
     highQualityAudio: true,
+    playerSkin: 'editorial',
   };
 
   if (typeof window === 'undefined') return defaults;

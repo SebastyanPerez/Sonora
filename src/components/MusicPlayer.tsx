@@ -22,6 +22,7 @@ import { useAmbientColor } from '../hooks/useAmbientColor';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { AudioVisualizer } from './AudioVisualizer';
 import { LyricsPanel } from './LyricsPanel';
+import { NowPlayingArtwork, PlayerSkinSwitcher } from './NowPlayingSkin';
 import { Button } from './ui/button';
 import {
   Drawer,
@@ -506,12 +507,12 @@ export function MusicPlayer() {
           </DrawerHeader>
 
           <div className="space-y-5 relative z-10">
-            <div className="flex justify-center">
+            <div className="flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1 p-1 rounded-full bg-muted/80 border border-border">
                 <button
                   type="button"
                   onClick={() => setShowMobileLyrics(false)}
-                  className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     !showMobileLyrics
                       ? 'bg-card text-foreground shadow-xs'
                       : 'text-muted-foreground'
@@ -522,7 +523,7 @@ export function MusicPlayer() {
                 <button
                   type="button"
                   onClick={() => setShowMobileLyrics(true)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     showMobileLyrics
                       ? 'bg-card text-foreground shadow-xs'
                       : 'text-muted-foreground'
@@ -532,6 +533,7 @@ export function MusicPlayer() {
                   Letras
                 </button>
               </div>
+              {!showMobileLyrics && <PlayerSkinSwitcher />}
             </div>
 
             {showMobileLyrics ? (
@@ -542,19 +544,14 @@ export function MusicPlayer() {
               />
             ) : (
               <>
-                <div className="aspect-square max-w-[240px] mx-auto rounded-2xl overflow-hidden border border-border bg-muted shadow-lg">
-                  {coverUrl ? (
-                    <img
-                      src={coverUrl}
-                      alt={currentTrack.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Disc3 className="size-16 text-muted-foreground" />
-                    </div>
-                  )}
-                </div>
+                <NowPlayingArtwork
+                  coverUrl={coverUrl}
+                  trackName={currentTrack.name}
+                  artistLabel={artistLabel}
+                  isPlaying={isPlaying}
+                  ambientRgb={ambientRgb}
+                  sizeClass="max-w-[232px]"
+                />
 
                 <div className="flex justify-center">
                   <AudioVisualizer

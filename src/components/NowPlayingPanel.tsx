@@ -9,6 +9,7 @@ import {
 } from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { LyricsPanel } from './LyricsPanel';
+import { NowPlayingArtwork, PlayerSkinSwitcher } from './NowPlayingSkin';
 import { Button } from './ui/button';
 import { EqualizerBars, triggerHeartPulse } from './ui/motion-primitives';
 
@@ -76,26 +77,27 @@ export function NowPlayingPanel({ onNavigate }: NowPlayingPanelProps) {
             />
 
             <div className="relative z-10 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Sonando ahora
-                </span>
-                <EqualizerBars playing={isPlaying} />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    Sonando ahora
+                  </span>
+                  <EqualizerBars playing={isPlaying} />
+                </div>
+                <PlayerSkinSwitcher />
               </div>
 
-              <div className="aspect-square w-full rounded-xl overflow-hidden border border-border bg-muted shadow-md">
-                {coverUrl ? (
-                  <img
-                    src={coverUrl}
-                    alt={currentTrack.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-                    <Disc3 className="size-12" />
-                  </div>
-                )}
-              </div>
+              <NowPlayingArtwork
+                coverUrl={coverUrl}
+                trackName={currentTrack.name}
+                artistLabel={
+                  currentTrack.artists?.map((a) => a.name).join(', ') ||
+                  currentTrack.artist ||
+                  'Artista'
+                }
+                isPlaying={isPlaying}
+                ambientRgb={ambientRgb}
+              />
 
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
