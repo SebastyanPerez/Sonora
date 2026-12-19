@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from models import LikedSong
 from services.db_service import db_error_response, get_db_session, require_auth
+from services.lyrics_service import lyrics_service
 from services.spotify_service import spotify_client
 from services.validation import (
     clamp_str,
@@ -37,6 +38,34 @@ def recommendations():
         return jsonify(spotify_client.get_new_releases(limit=limit)), 200
 
     return jsonify(spotify_client.get_recommendations(seed_genres=genres, limit=limit)), 200
+
+
+@music_bp.route("/lyrics", methods=["GET"])
+def get_track_lyrics():
+    track_name = clamp_str(request.args.get("track"), 200)
+    artist_name = clamp_str(request.args.get("artist"), 200)
+    album_name = clamp_str(request.args.get("album"), 200)
+    raw_duration = request.args.get("duration")
+
+    if not track_name or not artist_name:
+        return jsonify({"error": "Faltan los parámetros 'track' y 'artist'."}), 400
+
+    duration_sec: int | None = None
+    if raw_duration is not None and raw_duration.strip() != "":
+        try:
+            parsed = int(float(raw_duration))
+            if 1 <= parsed <= 7200:
+                duration_sec = parsed
+        except (TypeError, ValueError):
+            duration_sec = None
+
+    result = lyrics_service.get_lyrics(
+        track_name=track_name,
+        artist_name=artist_name,
+        album_name=album_name,
+        duration_sec=duration_sec,
+    )
+    return jsonify(result), 200
 
 
 @music_bp.route("/tracks/like", methods=["GET", "POST", "DELETE"])
