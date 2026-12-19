@@ -238,3 +238,63 @@ def remove_track_from_playlist(playlist_id: str, track_id: str):
             return jsonify({"deleted": clean_track_id}), 200
     except Exception as exc:
         return db_error_response(exc)
+
+
+@playlists_bp.route("/<playlist_id>/reorder", methods=["PATCH"])
+@require_auth
+def reorder_playlist_tracks(playlist_id: str):
+    try:
+        pid = uuid.UUID(playlist_id)
+    except ValueError:
+        return jsonify({"error": "ID de playlist inválido."}), 400
+
+    data = get_json_dict()
+    if data is None:
+        return jsonify({"error": "El cuerpo de la petición debe ser un objeto JSON válido."}), 400
+
+    raw_ids = data.get("row_ids")
+    if not isinstance(raw_ids, list) or len(raw_ids) == 0:
+        return jsonify({"error": "Debes enviar una lista no vacía en 'row_ids'."}), 400
+
+    row_ids: list[int] = []
+    seen: set[int] = set()
+    for item in raw_ids:
+        if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
+            return jsonify({"error": "Todos los elementos de 'row_ids' deben ser enteros positivos."}), 400
+        if item in seen:
+            return jsonify({"error": "La lista 'row_ids' no puede contener duplicados."}), 400
+        seen.add(item)
+        row_ids.append(item)
+
+    try:
+        with get_db_session() as session:
+            playlist = session.scalar(
+                select(Playlist)
+                .where(Playlist.id == pid, Playlist.user_id == g.user_id)
+                .with_for_update()
+            )
+            if not playlist:
+                return jsonify({"error": "Playlist no encontrada."}), 404
+
+            existing_tracks = session.scalars(
+                select(PlaylistTrack)
+                .where(PlaylistTrack.playlist_id == playlist.id)
+                .order_by(PlaylistTrack.position.asc(), PlaylistTrack.id.asc())
+            ).all()
+
+            track_by_id = {track.id: track for track in existing_tracks}
+            if any(rid not in track_by_id for rid in row_ids):
+                return jsonify({"error": "Uno o más 'row_ids' no pertenecen a esta playlist."}), 400
+
+            ordered_tracks = [track_by_id[rid] for rid in row_ids]
+            remaining_tracks = [t for t in existing_tracks if t.id not in seen]
+            final_order = ordered_tracks + remaining_tracks
+
+            for index, track in enumerate(final_order):
+                track.position = index
+
+            session.flush()
+            session.refresh(playlist, attribute_names=["tracks"])
+            return jsonify(playlist.to_dict(include_tracks=True)), 200
+    except Exception as exc:
+        return db_error_response(exc)
