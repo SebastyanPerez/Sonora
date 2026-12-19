@@ -4,6 +4,7 @@ export interface Track {
   id: string;
   row_id?: number;
   spotify_id?: string;
+  isLocal?: boolean;
   name: string;
   artist?: string;
   artists: { name: string }[];
