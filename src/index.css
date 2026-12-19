@@ -286,6 +286,35 @@
     animation-play-state: paused;
     transform: scaleY(0.35);
   }
+
+  /* Disco de vinilo 100% en compositor GPU (transform: rotate) */
+  @keyframes vinyl-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .vinyl-disc {
+    animation: vinyl-spin 16s linear infinite;
+    will-change: transform;
+  }
+
+  .vinyl-disc[data-paused="true"] {
+    animation-play-state: paused;
+  }
+
+  .vinyl-grooves {
+    background: repeating-radial-gradient(
+      circle at center,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 5px
+    );
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -304,6 +333,10 @@
   .eq-bar {
     animation: none !important;
     transform: scaleY(0.7) !important;
+  }
+
+  .vinyl-disc {
+    animation: none !important;
   }
 
   .pressable:active {
@@ -326,6 +359,10 @@ html[data-reduced-motion="true"] *::after {
 html[data-reduced-motion="true"] .eq-bar {
   animation: none !important;
   transform: scaleY(0.7) !important;
+}
+
+html[data-reduced-motion="true"] .vinyl-disc {
+  animation: none !important;
 }
 
 html[data-reduced-motion="true"] .pressable:active {
