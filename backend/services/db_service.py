@@ -108,6 +108,10 @@ def init_db() -> tuple[bool, str | None]:
         with _engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         Base.metadata.create_all(bind=_engine)
+        # Migración idempotente de columnas nuevas en instalaciones existentes
+        with _engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio VARCHAR(180)"))
+            conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS banner_url TEXT"))
         _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False, expire_on_commit=False)
         _db_ready = True
         _db_error = None

@@ -25,7 +25,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(180), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -49,7 +51,9 @@ class User(Base):
             "user_metadata": {
                 "full_name": display_name,
                 "name": display_name,
+                "bio": self.bio or "",
                 "avatar_url": self.avatar_url or "",
+                "banner_url": self.banner_url or "",
             },
         }
 
