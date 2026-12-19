@@ -1,6 +1,5 @@
 import { Home, Library, LogIn, Search, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { usePlayerStore } from '../store/playerStore';
 import { LoginModal } from './auth/LoginModal';
 
 interface MobileNavProps {
@@ -9,7 +8,6 @@ interface MobileNavProps {
 }
 
 export function MobileNav({ currentView, onNavigate }: MobileNavProps) {
-  const hasActiveTrack = usePlayerStore((s) => Boolean(s.currentTrack));
   const { user } = useAuth();
 
   const navItems = [
@@ -19,14 +17,10 @@ export function MobileNav({ currentView, onNavigate }: MobileNavProps) {
   ];
 
   return (
-    <div
-      className={`md:hidden fixed bottom-3 left-3 right-3 z-40 transition-transform duration-200 ease-[var(--ease-out)] ${
-        hasActiveTrack ? '-translate-y-[68px]' : 'translate-y-0'
-      }`}
-    >
+    <div className="md:hidden fixed bottom-2.5 left-3 right-3 z-50">
       <nav
         aria-label="Navegación móvil"
-        className="surface-panel rounded-2xl flex justify-around items-center h-15 px-1.5 shadow-lg"
+        className="surface-panel rounded-2xl border border-border flex justify-around items-center h-15 px-1.5 shadow-lg"
       >
         {navItems.map((item) => {
           const isActive = currentView === item.id;

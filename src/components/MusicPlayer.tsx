@@ -149,7 +149,7 @@ export function MusicPlayer() {
     <>
       <footer
         aria-label="Reproductor de música"
-        className="fixed bottom-0 left-0 right-0 surface-panel border-t border-border z-50"
+        className="fixed bottom-[78px] left-3 right-3 rounded-2xl border border-border shadow-lg overflow-hidden z-40 surface-panel md:bottom-0 md:left-0 md:right-0 md:rounded-none md:border-x-0 md:border-b-0 md:border-t md:shadow-none md:overflow-visible md:z-50"
       >
         <audio
           ref={audioRef}
@@ -187,7 +187,10 @@ export function MusicPlayer() {
           <div className="px-3 py-2 flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setMobileSheetOpen(true)}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setMobileSheetOpen(true);
+              }}
               aria-label="Abrir controles completos de reproducción"
               className="flex items-center gap-3 flex-1 min-w-0 text-left pressable cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg p-0.5"
             >
