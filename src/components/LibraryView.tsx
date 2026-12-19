@@ -147,28 +147,29 @@ export function LibraryView({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 py-7 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-3xl font-bold text-foreground">
+    <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-7 space-y-5 md:space-y-6 overflow-x-hidden">
+      <div className="flex items-start sm:items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground truncate">
             Tu biblioteca
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Tus canciones con me gusta, playlists personales y colecciones.
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Tus canciones con me gusta, playlists personales y archivos locales.
           </p>
         </div>
 
         {session && !isCreating && (
           <Button
             size="sm"
-            className="font-semibold"
+            className="font-semibold shrink-0 rounded-full px-3.5"
             onClick={() => {
               setActiveTab('playlists');
               setIsCreating(true);
             }}
           >
             <Plus className="size-4" />
-            Nueva playlist
+            <span className="hidden sm:inline">Nueva playlist</span>
+            <span className="sm:hidden">Nueva</span>
           </Button>
         )}
       </div>
@@ -290,36 +291,50 @@ export function LibraryView({
         </div>
       )}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="mb-6 bg-muted p-1 h-10 rounded-lg">
-          <TabsTrigger value="favorites" className="rounded-md px-3.5 text-sm gap-2">
-            <Heart className="size-4" />
-            <span>Favoritos</span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              ({likedTracks.length})
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="playlists" className="rounded-md px-3.5 text-sm gap-2">
-            <ListMusic className="size-4" />
-            <span>Playlists</span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              ({playlists.length})
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="collections" className="rounded-md px-3.5 text-sm gap-2">
-            <Compass className="size-4" />
-            <span>Mezclas</span>
-          </TabsTrigger>
-          <TabsTrigger value="local" className="rounded-md px-3.5 text-sm gap-2">
-            <HardDrive className="size-4" />
-            <span>Locales</span>
-            {localTracks.length > 0 && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                ({localTracks.length})
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0">
+        <div className="w-full overflow-x-auto scrollbar-hide pb-1 mb-4">
+          <TabsList className="bg-muted p-1 h-10 rounded-xl inline-flex w-max min-w-full sm:w-auto sm:min-w-0">
+            <TabsTrigger
+              value="favorites"
+              className="rounded-lg px-3 text-xs sm:text-sm gap-1.5 shrink-0"
+            >
+              <Heart className="size-3.5 sm:size-4" />
+              <span>Favoritos</span>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                ({likedTracks.length})
               </span>
-            )}
-          </TabsTrigger>
-        </TabsList>
+            </TabsTrigger>
+            <TabsTrigger
+              value="playlists"
+              className="rounded-lg px-3 text-xs sm:text-sm gap-1.5 shrink-0"
+            >
+              <ListMusic className="size-3.5 sm:size-4" />
+              <span>Playlists</span>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                ({playlists.length})
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="collections"
+              className="rounded-lg px-3 text-xs sm:text-sm gap-1.5 shrink-0"
+            >
+              <Compass className="size-3.5 sm:size-4" />
+              <span>Mezclas</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="local"
+              className="rounded-lg px-3 text-xs sm:text-sm gap-1.5 shrink-0"
+            >
+              <HardDrive className="size-3.5 sm:size-4" />
+              <span>Locales</span>
+              {localTracks.length > 0 && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  ({localTracks.length})
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* Tab Favoritos */}
         <TabsContent value="favorites">
