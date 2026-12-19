@@ -2,6 +2,7 @@ import {
   ChevronUp,
   Disc3,
   Heart,
+  Mic2,
   Pause,
   Play,
   Repeat,
@@ -20,6 +21,7 @@ import {
 import { useAmbientColor } from '../hooks/useAmbientColor';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
 import { AudioVisualizer } from './AudioVisualizer';
+import { LyricsPanel } from './LyricsPanel';
 import { Button } from './ui/button';
 import {
   Drawer,
@@ -62,6 +64,7 @@ export function MusicPlayer() {
   const playPrevious = usePlayerStore((s) => s.playPrevious);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const toggleRepeat = usePlayerStore((s) => s.toggleRepeat);
+  const setStoreCurrentTime = usePlayerStore((s) => s.setCurrentTime);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mobileProgressBarRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +72,7 @@ export function MusicPlayer() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(30);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [showMobileLyrics, setShowMobileLyrics] = useState(false);
 
   const trackId = currentTrack ? getCanonicalTrackId(currentTrack) : '';
   const isLiked = trackId ? likedIds.has(trackId) : false;
@@ -82,9 +86,10 @@ export function MusicPlayer() {
 
   useEffect(() => {
     setCurrentTime(0);
+    setStoreCurrentTime(0);
     setDuration(30);
     syncMobileProgressBar(0, 30);
-  }, [trackId]);
+  }, [trackId, setStoreCurrentTime]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -118,6 +123,7 @@ export function MusicPlayer() {
   const handleSeek = (vals: number[]) => {
     const nextTime = vals[0] ?? 0;
     setCurrentTime(nextTime);
+    setStoreCurrentTime(nextTime);
     syncMobileProgressBar(nextTime, duration || 30);
     if (audioRef.current) {
       audioRef.current.currentTime = nextTime;
@@ -161,6 +167,7 @@ export function MusicPlayer() {
                 ? audioRef.current.duration
                 : duration;
               setCurrentTime(t);
+              setStoreCurrentTime(t);
               syncMobileProgressBar(t, d);
             }
           }}
@@ -498,33 +505,71 @@ export function MusicPlayer() {
             </DrawerDescription>
           </DrawerHeader>
 
-          <div className="space-y-6 relative z-10">
-            <div className="aspect-square max-w-[240px] mx-auto rounded-2xl overflow-hidden border border-border bg-muted shadow-lg">
-              {coverUrl ? (
-                <img
-                  src={coverUrl}
-                  alt={currentTrack.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <Disc3 className="size-16 text-muted-foreground" />
-                </div>
-              )}
+          <div className="space-y-5 relative z-10">
+            <div className="flex justify-center">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-muted/80 border border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileLyrics(false)}
+                  className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    !showMobileLyrics
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  Reproductor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileLyrics(true)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    showMobileLyrics
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  <Mic2 className="size-3.5" />
+                  Letras
+                </button>
+              </div>
             </div>
 
-            <div className="flex justify-center">
-              <AudioVisualizer
-                audioRef={audioRef}
-                isPlaying={isPlaying}
-                isMuted={isMuted}
-                volume={volume}
-                accentRgb={ambientRgb}
-                bars={20}
-                width={200}
-                height={26}
+            {showMobileLyrics ? (
+              <LyricsPanel
+                track={currentTrack}
+                ambientRgb={ambientRgb}
+                compact
               />
-            </div>
+            ) : (
+              <>
+                <div className="aspect-square max-w-[240px] mx-auto rounded-2xl overflow-hidden border border-border bg-muted shadow-lg">
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt={currentTrack.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <Disc3 className="size-16 text-muted-foreground" />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-center">
+                  <AudioVisualizer
+                    audioRef={audioRef}
+                    isPlaying={isPlaying}
+                    isMuted={isMuted}
+                    volume={volume}
+                    accentRgb={ambientRgb}
+                    bars={20}
+                    width={200}
+                    height={26}
+                  />
+                </div>
+              </>
+            )}
 
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">

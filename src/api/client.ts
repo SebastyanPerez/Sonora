@@ -79,6 +79,23 @@ export interface UserPlaylist {
   tracks?: any[];
 }
 
+export interface LyricLine {
+  time_ms: number;
+  text: string;
+}
+
+export interface TrackLyricsResponse {
+  found: boolean;
+  instrumental: boolean;
+  track_name: string;
+  artist_name: string;
+  album_name: string;
+  synced: boolean;
+  lines: LyricLine[];
+  plain_lyrics: string;
+  source: string;
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
     requestJson<AuthResponse>('/auth/login', {
@@ -264,5 +281,19 @@ export const musicApi = {
     const query = genres.length > 0 ? `?genres=${encodeURIComponent(genres.join(','))}` : '';
     const data = await requestJson<{ tracks?: any[] }>(`/recommendations${query}`);
     return { tracks: Array.isArray(data?.tracks) ? data.tracks : [] };
+  },
+
+  getLyrics: async (
+    track: string,
+    artist: string,
+    album?: string,
+    durationSec?: number
+  ): Promise<TrackLyricsResponse> => {
+    const params = new URLSearchParams({ track, artist });
+    if (album) params.set('album', album);
+    if (durationSec && Number.isFinite(durationSec) && durationSec > 0) {
+      params.set('duration', String(Math.round(durationSec)));
+    }
+    return requestJson<TrackLyricsResponse>(`/lyrics?${params.toString()}`);
   },
 };

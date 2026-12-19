@@ -27,7 +27,9 @@ interface PlayerState {
   isMuted: boolean;
   isShuffle: boolean;
   isRepeat: boolean;
+  currentTime: number;
   setCurrentTrack: (track: Track | null) => void;
+  setCurrentTime: (time: number) => void;
   playTrack: (track: Track, trackList?: Track[]) => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -48,8 +50,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isMuted: false,
   isShuffle: false,
   isRepeat: false,
+  currentTime: 0,
 
-  setCurrentTrack: (track) => set({ currentTrack: track }),
+  setCurrentTrack: (track) => set({ currentTrack: track, currentTime: 0 }),
+  setCurrentTime: (currentTime) => set({ currentTime }),
 
   playTrack: (track, trackList) => {
     const currentQueue = get().queue;
@@ -63,6 +67,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTrack: track,
       queue: nextQueue,
       isPlaying: true,
+      currentTime: 0,
     });
   },
 

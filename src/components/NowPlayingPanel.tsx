@@ -1,5 +1,5 @@
-import { Disc3, Heart, ListMusic, Pause, Play } from 'lucide-react';
-import React from 'react';
+import { Disc3, Heart, ListMusic, Mic2, Pause, Play } from 'lucide-react';
+import React, { useState } from 'react';
 import { useAmbientColor } from '../hooks/useAmbientColor';
 import {
   getCanonicalTrackId,
@@ -8,6 +8,7 @@ import {
   usePlayerStore,
 } from '../store/musicStore';
 import { AddToPlaylistPopover } from './AddToPlaylistPopover';
+import { LyricsPanel } from './LyricsPanel';
 import { Button } from './ui/button';
 import { EqualizerBars, triggerHeartPulse } from './ui/motion-primitives';
 
@@ -30,6 +31,7 @@ export function NowPlayingPanel({ onNavigate }: NowPlayingPanelProps) {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const [activePanelTab, setActivePanelTab] = useState<'queue' | 'lyrics'>('queue');
 
   const coverUrl =
     currentTrack?.album?.images?.[0]?.url || currentTrack?.image_url || '';
@@ -131,17 +133,39 @@ export function NowPlayingPanel({ onNavigate }: NowPlayingPanelProps) {
             </div>
           </div>
 
-          {/* Cola de reproducción interactiva */}
-          <div className="p-4 space-y-2.5 flex-1">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-semibold text-muted-foreground">
-                A continuación
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {queue.length}
-              </span>
+          {/* Pestañas contextuales: Cola vs Letras sincronizadas */}
+          <div className="p-4 space-y-3 flex-1">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted/70 border border-border/60">
+              <button
+                type="button"
+                onClick={() => setActivePanelTab('queue')}
+                className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  activePanelTab === 'queue'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <ListMusic className="size-3.5" />
+                <span>Cola</span>
+                <span className="tabular-nums opacity-70">({queue.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivePanelTab('lyrics')}
+                className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  activePanelTab === 'lyrics'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Mic2 className="size-3.5" />
+                <span>Letras</span>
+              </button>
             </div>
 
+            {activePanelTab === 'lyrics' ? (
+              <LyricsPanel track={currentTrack} ambientRgb={ambientRgb} />
+            ) : (
             <div className="space-y-1">
               {queue.slice(0, 10).map((track, idx) => {
                 const id = getCanonicalTrackId(track);
@@ -207,6 +231,7 @@ export function NowPlayingPanel({ onNavigate }: NowPlayingPanelProps) {
                 );
               })}
             </div>
+            )}
           </div>
         </div>
       ) : (
