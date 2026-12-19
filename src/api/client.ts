@@ -314,4 +314,14 @@ export const musicApi = {
     }
     return requestJson<TrackLyricsResponse>(`/lyrics?${params.toString()}`);
   },
+
+  refreshTrackPreview: async (
+    trackId: string,
+    fallbackQuery?: string
+  ): Promise<{ id: string; preview_url: string; image_url?: string; duration_ms?: number }> => {
+    const query = fallbackQuery ? `?q=${encodeURIComponent(fallbackQuery)}` : '';
+    return requestJson<{ id: string; preview_url: string; image_url?: string; duration_ms?: number }>(
+      `/tracks/${encodeURIComponent(trackId)}/preview${query}`
+    );
+  },
 };

@@ -12,7 +12,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { musicApi } from '../api/client';
 import {
   getCanonicalTrackId,
   useMusic,
@@ -58,6 +60,7 @@ export function MusicPlayer() {
   const isRepeat = usePlayerStore((s) => s.isRepeat);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
+  const setCurrentTrack = usePlayerStore((s) => s.setCurrentTrack);
   const setVolume = usePlayerStore((s) => s.setVolume);
   const setIsMuted = usePlayerStore((s) => s.setIsMuted);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
@@ -69,6 +72,8 @@ export function MusicPlayer() {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mobileProgressBarRef = useRef<HTMLDivElement | null>(null);
+  const retriedPreviewRef = useRef<Set<string>>(new Set());
+  const refreshingPreviewRef = useRef(false);
 
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(30);
@@ -92,18 +97,70 @@ export function MusicPlayer() {
     syncMobileProgressBar(0, 30);
   }, [trackId, setStoreCurrentTime]);
 
+  const tryRefreshExpiredPreview = useCallback(async () => {
+    if (!currentTrack || currentTrack.isLocal || !trackId) return;
+    if (refreshingPreviewRef.current) return;
+
+    if (retriedPreviewRef.current.has(trackId)) {
+      setIsPlaying(false);
+      toast.error(`No se pudo cargar el audio de “${currentTrack.name}”.`);
+      return;
+    }
+
+    retriedPreviewRef.current.add(trackId);
+    refreshingPreviewRef.current = true;
+    const artistHint =
+      currentTrack.artists?.map((a) => a.name).join(' ') ||
+      currentTrack.artist ||
+      '';
+
+    try {
+      const fresh = await musicApi.refreshTrackPreview(
+        trackId,
+        `${currentTrack.name} ${artistHint}`.trim()
+      );
+      if (fresh?.preview_url && fresh.preview_url !== currentTrack.preview_url) {
+        setCurrentTrack({
+          ...currentTrack,
+          preview_url: fresh.preview_url,
+          duration_ms: currentTrack.duration_ms || fresh.duration_ms,
+        });
+        setIsPlaying(true);
+      } else {
+        setIsPlaying(false);
+        toast.error(`Vista previa no disponible para “${currentTrack.name}”.`);
+      }
+    } catch {
+      setIsPlaying(false);
+      toast.error(`No se pudo refrescar el audio de “${currentTrack.name}”.`);
+    } finally {
+      refreshingPreviewRef.current = false;
+    }
+  }, [currentTrack, trackId, setCurrentTrack, setIsPlaying]);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !currentTrack) return;
 
-    if (isPlaying && currentTrack.preview_url) {
-      audio.play().catch(() => {
+    if (isPlaying) {
+      if (currentTrack.preview_url) {
+        audio.play().catch((err) => {
+          if (err?.name === 'AbortError') return;
+          if (!currentTrack.isLocal && !retriedPreviewRef.current.has(trackId)) {
+            void tryRefreshExpiredPreview();
+          } else {
+            setIsPlaying(false);
+          }
+        });
+      } else if (!currentTrack.isLocal && !retriedPreviewRef.current.has(trackId)) {
+        void tryRefreshExpiredPreview();
+      } else {
         setIsPlaying(false);
-      });
+      }
     } else {
       audio.pause();
     }
-  }, [isPlaying, currentTrack, setIsPlaying]);
+  }, [isPlaying, currentTrack, trackId, setIsPlaying, tryRefreshExpiredPreview]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -180,6 +237,11 @@ export function MusicPlayer() {
             }
           }}
           onEnded={handleEnded}
+          onError={() => {
+            if (currentTrack && !currentTrack.isLocal && isPlaying) {
+              void tryRefreshExpiredPreview();
+            }
+          }}
         />
 
         {/* Vista Móvil (390px): Barra de progreso composite-only (scaleX) + abrir Now Playing Sheet */}
